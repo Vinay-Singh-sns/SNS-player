@@ -45,10 +45,20 @@ from PyQt5.QtWidgets import (
     QToolTip,
     QWidget,
 )
-from widgets import STYLE, Home, LineSlider, Screen, Timeline, box, button, label
+from widgets import (
+    STYLE,
+    GlassBar,
+    Home,
+    LineSlider,
+    Screen,
+    Timeline,
+    box,
+    button,
+    label,
+)
 
 NAME = "SNS Player"
-VERSION = "1.3.0"
+VERSION = "1.3.7"
 SPEEDS = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0]
 HIDE_DELAY_MS = 1000
 MODES = ["Fit", "Actual size (1:1)", "Fill", "Stretch", "16:9", "4:3"]
@@ -139,7 +149,7 @@ class Window(QMainWindow):
         self.stack.addWidget(self.landing)
         self.stack.addWidget(self.screen)
         self.make_side(middle)
-        self.make_footer(root)
+        self.make_footer()
         self.toast = label("", "toast")
         self.toast.setParent(self.shell)
         self.toast.hide()
@@ -213,10 +223,9 @@ class Window(QMainWindow):
         row.addWidget(button("save", "Save playlist", self.export))
         row.addWidget(button(None, "Clear playlist", self.clear_queue, "Clear"))
 
-    def make_footer(self, root):
-        self.bottom = QWidget(objectName="bottom")
+    def make_footer(self):
+        self.bottom = GlassBar(self.shell, self.screen)
         self.bottom.hide()
-        root.addWidget(self.bottom)
         col = box(self.bottom, True, (19, 9, 19, 13), 4)
         row = box(spacing=11)
         col.addLayout(row)
@@ -276,7 +285,9 @@ class Window(QMainWindow):
         self.tune = button("tune", "Audio and video settings", self.options)
         self.full_btn = button("full", "Fullscreen  ·  F", self.full, size=22)
         self.more_btn = button("more", "More options", self.more, size=21)
-        for b in [self.rate_btn, self.cc, self.tune, self.more_btn, self.full_btn]:
+        self.playlist_btn = button("list", "Show playlist  ·  P", self.toggle_side)
+        self.playlist_btn.setCheckable(True)
+        for b in [self.rate_btn, self.cc, self.tune, self.playlist_btn, self.more_btn, self.full_btn]:
             right.addWidget(b)
 
     def notify(self, text, ms=1900):
@@ -431,8 +442,6 @@ class Window(QMainWindow):
         self.queue = matches
         self.refresh_list()
         self.sync_buttons()
-        if len(matches) > 1 and not self.mini and not self.isFullScreen():
-            self.set_side(True)
         if self.items.currentItem() is not None:
             self.items.scrollToItem(self.items.currentItem(), QAbstractItemView.PositionAtCenter)
 
@@ -446,13 +455,15 @@ class Window(QMainWindow):
         self.queue = list(dict.fromkeys((self.queue if append else []) + files))
         self.shuffle_bag.clear()
         if not append or not self.path:
+            if not append:
+                self.set_side(False)
+                if not self.mini and not self.isFullScreen():
+                    self.showMaximized()
             self.past.clear()
             self.load(files[0], sub=sub)
         else:
             self.refresh_list()
             self.sync_buttons()
-        if len(self.queue) > 1 and not self.mini and not self.isFullScreen():
-            self.set_side(True)
 
     def refresh_list(self):
         self.items.clear()
@@ -556,9 +567,11 @@ class Window(QMainWindow):
         if self.mini and show:
             self.toggle_mini()
         self.side.setVisible(show)
-        self.side.setContentsMargins(
-            0, 0, 0, self.bottom.height() if show and self.isFullScreen() else 0
-        )
+        self.playlist_btn.setChecked(show)
+        tip = ("Hide" if show else "Show") + " playlist  ·  P"
+        self.playlist_btn.setToolTip(tip)
+        self.playlist_btn.setAccessibleName(tip)
+        self.side.setContentsMargins(0, 0, 0, self.bottom.height() + 22 if show and self.path else 0)
         if show and self.isFullScreen():
             self.show_controls()
         if not show:
@@ -704,6 +717,7 @@ class Window(QMainWindow):
             self.full()
         self.finished = False
         self.path = ""
+        self.set_side(False)
         self.pos = self.total = 0
         self.cap = None
         self.screen.image = None
@@ -1264,14 +1278,9 @@ class Window(QMainWindow):
             return
         if bool(event.oldState() & Qt.WindowFullScreen) == self.isFullScreen():
             return
-        # In fullscreen the controls float above the picture. They never resize it.
         if self.isFullScreen():
             self.set_side(False)
-            self.shell.layout().removeWidget(self.bottom)
-            self.position_overlay()
-        else:
-            self.shell.layout().addWidget(self.bottom)
-            self.side.setContentsMargins(0, 0, 0, 0)
+        self.position_overlay()
         self.last_pointer = QCursor.pos()
         self.full_btn.setIcon(icon("unfull" if self.isFullScreen() else "full"))
         self.full_btn.setToolTip(
@@ -1282,7 +1291,11 @@ class Window(QMainWindow):
 
     def position_overlay(self):
         height = self.bottom.sizeHint().height()
-        self.bottom.setGeometry(0, self.shell.height() - height, self.shell.width(), height)
+        margin = 16 if self.shell.width() >= 780 else 6
+        width = min(1240, self.shell.width() - 2 * margin)
+        self.bottom.setGeometry(
+            (self.shell.width() - width) // 2, self.shell.height() - height - margin, width, height
+        )
         self.bottom.raise_()
 
     def toggle_mini(self):
@@ -1374,10 +1387,13 @@ class Window(QMainWindow):
         super().resizeEvent(event)
         if hasattr(self, "cards"):
             self.side.setFixedWidth(min(318, max(238, round(self.width() * 0.285))))
-            if self.isFullScreen():
-                self.position_overlay()
+            self.position_overlay()
             self.percent.setVisible(self.width() >= 790)
-            self.volume.setFixedWidth(96 if self.width() >= 790 else 64)
+            compact = self.width() < 780
+            self.volume.setFixedWidth(54 if compact else 96)
+            self.rate_btn.setFixedWidth(53 if compact else 63)
+            for control in (self.cc, self.tune, self.playlist_btn, self.more_btn, self.full_btn):
+                control.setFixedWidth(30 if compact else 36)
             QTimer.singleShot(0, self.layout_titles)
 
     def keyPressEvent(self, e):
@@ -1531,7 +1547,7 @@ if __name__ == "__main__":
         sys.exit(1)
     area = w.screen_area()
     w.resize(min(1080, round(area.width() * 0.9)), min(660, round(area.height() * 0.89)))
-    w.show()
+    w.showMaximized() if len(sys.argv) > 1 else w.show()
     if len(sys.argv) > 1:
         files = [
             QUrl(f).toLocalFile() if f.startswith("file://") else f for f in sys.argv[1:] if f != "--"
