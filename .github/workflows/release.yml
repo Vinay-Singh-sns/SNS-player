@@ -20,7 +20,7 @@ jobs:
     permissions:
       contents: write
     env:
-      SNS_VERSION: 1.1.${{ github.run_number }}
+      SNS_VERSION: 1.3.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -46,4 +46,4 @@ jobs:
         run: |
           gh release create "v$SNS_VERSION" "dist/sns-player_${SNS_VERSION}_all.deb" dist/SHA256SUMS \
             --target "$GITHUB_SHA" --latest --title "SNS Player $SNS_VERSION" \
-            --notes "Ubuntu 24.04 installer. Existing SNS Player users can click Update in the app."
+            --notes "Ubuntu 24.04. Choose Update SNS Player to download, verify and install a newer release. Approve the Ubuntu prompt if requested. Older players also ask for Install and restart."

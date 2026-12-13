@@ -18,10 +18,10 @@ from PyQt5.QtGui import (
 )
 from PyQt5.QtSvg import QSvgRenderer
 
-MINT = "#62e6c2"
-MUTED = "#acacac"
-WHITE = "#f7f7f7"
-DARK = "#071510"
+SKY = "#65ccff"
+MUTED = "#a4b8d2"
+WHITE = "#f1f7ff"
+DARK = "#04192b"
 LOGO = str(Path(__file__).with_name("sns-player.svg"))
 paths = {
     "update": "M20 5v5h-5M4 19v-5h5M20 10a8.3 8.3 0 0 0-15.8-1M4 14a8.3 8.3 0 0 0 15.8 1",
@@ -72,7 +72,7 @@ def icon(name, color=WHITE):
 
 
 def scenery(size):
-    """Paint a monochrome eclipse over a mountain lake, cached until the window changes size."""
+    """Paint a blue eclipse over a mountain lake, cached until the window changes size."""
     w, h = size.width(), size.height()
     if w <= 0 or h <= 0:
         return QPixmap()
@@ -93,21 +93,21 @@ def scenery(size):
 
     p.setPen(Qt.NoPen)
     horizon = 0.76 * h
-    p.fillRect(pix.rect(), grad(0, horizon, "#000000", "#080808", "#232323", "#808080"))
+    p.fillRect(pix.rect(), grad(0, horizon, "#030a1c", "#0b234b", "#25588a", "#93dcff"))
     cx, cy = 0.755 * w, 0.333 * h
     radius = min(0.090 * w, 0.168 * h)
     glow = QRadialGradient(cx, cy, radius * 2.9)
     for pct, a in [(0, 235), (0.34, 216), (0.358, 116), (0.395, 60), (0.49, 30), (0.70, 10), (1, 0)]:
-        glow.setColorAt(pct, QColor(237, 237, 237, a))
+        glow.setColorAt(pct, QColor(130, 217, 255, a))
     p.fillRect(pix.rect(), glow)
     for _ in range(245):
         x, y = r.random() * w, r.random() * 0.54 * h
         dot = r.uniform(0.32, 1.32)
-        p.setBrush(QColor(250, 250, 250, r.randint(25, 145)))
+        p.setBrush(QColor(216, 240, 255, r.randint(25, 145)))
         p.drawEllipse(QPointF(x, y), dot, dot)
-    p.setBrush(grad(cy - radius, cy + radius, "#969696", "#ffffff", "#cdcdcd"))
+    p.setBrush(grad(cy - radius, cy + radius, "#64bfff", "#f0faff", "#a4eeff"))
     p.drawEllipse(QPointF(cx, cy), radius, radius)
-    p.setBrush(grad(cy - radius, cy + radius, "#010101", "#060606", "#1b1b1b"))
+    p.setBrush(grad(cy - radius, cy + radius, "#02081a", "#041428", "#0a2c54"))
     p.drawEllipse(QPointF(cx - radius * 0.009, cy - radius * 0.010), radius * 0.976, radius * 0.976)
     flare = QRadialGradient(cx + radius * 0.707, cy + radius * 0.707, max(3.0, radius * 0.34))
     for stop, opacity in [(0, 255), (0.1, 223), (0.33, 68), (1, 0)]:
@@ -154,10 +154,10 @@ def scenery(size):
             (0.92, 0.51),
             (1, 0.33),
         ],
-        "#333333",
-        "#686868",
+        "#1a4169",
+        "#5fa6cf",
         0.38,
-        QColor(232, 232, 232, 31),
+        QColor(166, 224, 255, 37),
     )
     ridge(
         [
@@ -172,10 +172,10 @@ def scenery(size):
             (0.9, 0.32),
             (1, 0.51),
         ],
-        "#171717",
-        "#4c4c4c",
+        "#122c53",
+        "#356798",
         0.58,
-        QColor(197, 197, 197, 35),
+        QColor(142, 206, 255, 30),
     )
     ridge(
         [
@@ -192,10 +192,10 @@ def scenery(size):
             (0.916, 0.54),
             (1, 0.41),
         ],
-        "#0a0a0a",
-        "#292929",
+        "#0a1c38",
+        "#163e69",
         0.36,
-        QColor(179, 179, 179, 18),
+        QColor(90, 175, 252, 24),
     )
     ridge(
         [
@@ -209,20 +209,20 @@ def scenery(size):
             (0.93, 0.54),
             (1, 0.50),
         ],
-        "#030303",
-        "#121212",
+        "#040f26",
+        "#0d2547",
         0.24,
     )
     p.fillRect(
-        QRectF(0, horizon - 1, w, h - horizon + 1), grad(horizon, h, "#333333", "#111111", "#000000")
+        QRectF(0, horizon - 1, w, h - horizon + 1), grad(horizon, h, "#144270", "#0b2549", "#07101f")
     )
     for _ in range(630):
         x, y = r.uniform(0, w), r.uniform(horizon, h)
-        p.setBrush(QColor(168, 168, 168, r.randrange(6, 39)))
+        p.setBrush(QColor(105, 204, 252, r.randrange(6, 39)))
         p.drawRect(QRectF(x, y, r.uniform(2, 42), 0.85))
     for _ in range(170):
         a = r.random()
-        p.setBrush(QColor(255, 255, 255, int(136 * (1 - a))))
+        p.setBrush(QColor(160, 227, 255, int(186 * (1 - a))))
         p.drawRect(
             QRectF(
                 r.gauss(cx, 12 + 60 * a), horizon + a * 0.23 * h, r.uniform(3, 33), r.uniform(0.6, 2.4)
@@ -250,17 +250,17 @@ def scenery(size):
             if side < 0:
                 x = w - x
             y = h * (start - (1 - t) ** 1.5 * height * 0.83 + 0.006 * math.sin(i * 0.09))
-            col = "#050505" if height < 0.3 else "#000000"
+            col = "#061326" if height < 0.3 else "#030a16"
             line.append((x, y))
             pine(x, y + 2, (1 - t) ** 1.5 * height * h * r.uniform(0.16, 1.21) + 1, col)
         polygon(line + [(line[0][0], h * start)], col)
     shade = QLinearGradient(0, 0, w, 0)
-    for t, a in [(0, 255), (0.26, 241), (0.47, 157), (0.71, 0)]:
-        shade.setColorAt(t, QColor(0, 0, 0, a))
+    for t, a in [(0, 255), (0.26, 241), (0.47, 146), (0.71, 0)]:
+        shade.setColorAt(t, QColor(5, 12, 25, a))
     p.fillRect(pix.rect(), shade)
     fade = QLinearGradient(0, 0.78 * h, 0, h)
-    fade.setColorAt(0, QColor(0, 0, 0, 0))
-    fade.setColorAt(1, QColor(0, 0, 0, 255))
+    fade.setColorAt(0, QColor(5, 12, 25, 0))
+    fade.setColorAt(1, QColor(5, 12, 25, 255))
     p.fillRect(pix.rect(), fade)
     p.end()
     return pix

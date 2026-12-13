@@ -1,87 +1,100 @@
-# SNS Player 1.1.0
+# SNS Player 1.3.0
 
-Ubuntu 24.04 LTS ke liye local video player. App ka interface English mein hai. Is guide mein install karne se lekar shortcuts aur sharing tak ke steps hain.
+A local video player for Ubuntu 24.04 LTS. Play individual files, folders and saved playlists. Playback works offline and requires no account.
 
-## SNS Player mein kya badla
+## Install or upgrade
 
-- Naam aur theme badal gaye hain. Black background ke saath playback controls mint green hain.
-- Ek video kholenge to usi folder ki baaki videos playlist mein aa jaayengi. Jo file aapne kholi wahi pehle chalegi. Har row par single click se playback badlega.
-- Har nayi video ke liye captions off hain. Video mein permanently likhe hue subtitles hataye nahi ja sakte.
-- Update button [SNS Player Releases](https://github.com/Vinay-Singh-sns/SNS-player/releases) check karta hai.
+**Already have SNS Player?** Use **Update** in 1.1 or **⋯ → Update SNS Player** in newer versions. The app fetches the published installer for you. Versions before 1.3 ask you to select **Install and restart** once.
 
-## Install
-
-1. Agar aapne ZIP download ki hai, usko **Extract Here** se extract karein.
-2. Jis folder mein `sns-player_1.1.0_all.deb` hai, wahan khaali jagah par right-click karke **Open in Terminal** choose karein.
-3. Neeche ki commands chalayein. Pehli baar Ubuntu se required libraries aur codecs download karne ke liye internet lag sakta hai.
+For a first installation or an offline upgrade, close SNS Player. Open a terminal in the folder containing the installer and run the following commands.
 
 ```bash
 sudo apt update
-sudo apt install ./sns-player_1.1.0_all.deb
+sudo apt install ./sns-player_1.3.0_all.deb
 ```
 
-4. Agar Luma Player 1.0.0 installed hai to APT use replace karega. SNS Player pehli baar purani settings aur resume history padh leta hai. Purana config apni jagah rahega.
-5. **Super** key dabakar **SNS Player** search karein. Ya terminal mein `sns-player` chalayein, bina sudo ke.
-6. **Open video** se ek ya kai files select karein. **Open folder** se us folder aur uske subfolders ki videos playlist mein aayengi. Local playback ke liye account ya internet ki zaroorat nahi hai.
+Launch **SNS Player** from the application menu or run `sns-player` as your regular user. APT installs the required Qt and GStreamer packages. If a dependency has no installation candidate, enable **Universe** in **Software & Updates**, then repeat the commands. Review any proposed package removals before continuing.
 
-Agar APT kisi required package ka installation candidate nahi dikhata, **Software & Updates → Ubuntu Software** mein **Universe** enabled hai ya nahi dekhein. Enable karne ke baad upar ki dono commands dobara chalayein. Agar APT ko packages remove karne ka unexpected prompt mile, cancel karke pehle package conflict check karein.
+An upgrade keeps your settings and history. The installer also replaces Luma Player 1.0.0 if present. On first launch, SNS Player can import that app’s settings without deleting its configuration.
 
-## Update kaise karein
+## Watch a video
 
-1. Internet chalu karke top bar mein **Update** par click karein. Player GitHub par latest public stable release ki version dekhega. Naya version mile to installer download karke checksum, app ka naam aur version check karega.
-2. **Install and restart** dabayein aur Ubuntu ke password prompt ko approve karein. Player update ke baad dobara khulega. Jo video chal raha tha woh dobara khulega. Resume ke liye history on honi chahiye. Custom playlist ko pehle save kar lein.
-3. Agar live release abhi publish nahi hui hai ya internet nahi chal raha hai, **Update → Open .deb** se trusted source ki nayi SNS Player installer file choose karein. Local installer ka publisher automatic verify nahi hota. Same ya lower version install nahi hoga.
-4. Sirf code edit karne se installed app nahi badlega. Release ko GitHub par publish karna hoga. Repository owner ke steps source ZIP ke SETUP.md mein hain. Playback ke liye koi login nahi chahiye.
+- Drop a video or folder onto the window, choose **Open video** on the home screen or press **Ctrl+O**. To launch from Files, right-click a video and select **Open With → SNS Player**.
+- During playback the filename appears once in the desktop title bar. The **⋯** menu sits next to the fullscreen button. It contains **Open video**, **Open folder**, **Recent videos**, **Show playlist** and **Update SNS Player**. Right-click the picture to open the same menu.
+- Click once to play or pause. Double-click or press **F** to enter fullscreen. While playing, the controls, messages and pointer disappear after one second of inactivity, even if the pointer rests on a button. Move the mouse to bring the controls back. The video stays the same size as the controls appear and disappear.
+- Pausing keeps controls visible. Open menus, dialogs and slider drags remain usable. Press **Esc** to dismiss the playlist or leave fullscreen. Scroll over the picture to change volume. Click or drag the timeline to seek.
 
-## Share
+## Resolution and timing
 
-Sirf `.deb` ko kisi aur Ubuntu 24.04 user ko de sakte hain. Source code, tests, license aur guide bhi dene ke liye poori release ZIP share karein. Dependencies Ubuntu se install hoti hain. Installer mein aapki videos, watch history ya settings include nahi hain.
+The player decodes the file at its source resolution and uses GStreamer’s playback clock and frame timestamps. The default speed is **1×**. Video delivery follows the decoder, independently of the progress bar timer. The player never transcodes or modifies your video.
 
-Playlist alag file hai. **Playlist → Save** se M3U8 export hoti hai. Ismein local file paths hote hain, videos nahi. Doosre computer par same paths na ho to us computer ka video folder dobara open karein. Remote playlist entries skip hoti hain.
+| Setting | What it does |
+| --- | --- |
+| **Settings → Video size → Fit** | Shows the full picture at its intended aspect ratio, including non-square source pixels. This is the default. |
+| **Actual size (1:1)** | Maps each decoded pixel to one physical display pixel. A large frame can extend beyond the window. Return to **Fit** to see all edges. |
+| **Fill**, **Stretch**, **16:9**, **4:3** | Crops or changes the picture proportions to match your selection. |
+| **Settings → Picture and sync → Reset** | Restores neutral brightness, contrast and saturation and resets timing adjustments. |
+| **I** | Shows decoded dimensions, nominal frame rate when available, duration, playback speed and track details. |
+| **S** | Saves a PNG at decoded frame size, with any rotation and picture adjustments. Player controls and external captions are excluded. |
 
-## Playback
+The settings button uses a sliders icon. Press **Backspace** to return to normal speed. For a pixel-level comparison, select **Actual size (1:1)**, reset picture settings and turn off subtitles. The display path uses 8-bit RGB. It does not provide HDR passthrough. Resizing, color conversion, display refresh rate and system load can affect the final picture. If rendering falls behind, Qt can combine late screen updates to keep playback close to the audio clock.
 
-- **Open With** ke liye Files mein video par right-click karke SNS Player choose karein. File type ka default app manually set kar sakte hain. Installer defaults nahi badalta.
-- Video par single click se pause/play aur double-click se fullscreen hota hai. Scroll wheel se volume change hota hai. Timeline par click ya drag karke seek karein.
-- **Playlist** mein video par single click karein. Ek file kholne par sirf uske folder ki videos dikhengi. **Open folder** subfolders bhi scan karta hai. Multi-select aur saved playlist ka apna order rehta hai. Drag se order badlein. Right-click se item playlist se remove hota hai. Original video delete nahi hota. Search box mein naam type karke Enter dabane se pehla match play hoga.
-- **CC** mein embedded subtitle track choose karein. External subtitles ke liye SRT, WebVTT, ASS ya SSA file drop karein. Same folder mein `movie.mp4` aur `movie.srt` hon to matching file CC menu mein dikhegi. Use select karne par hi subtitles on honge. UTF-8 recommended hai. External ASS/SSA mein dialogue text dikhega, advanced styling aur animations nahi.
-- **Sliders icon → Audio track** se language choose karein. **Picture and sync** se brightness, contrast, saturation aur audio/subtitle timing adjust hoti hai. Positive delay se track baad mein chalega.
-- **Sliders icon → Video size** mein Fit, Fill, Stretch, 16:9 aur 4:3 options hain. Fill se edges crop ho sakte hain. Screenshot original video frame ko PNG ke roop mein save karta hai. External subtitle text aur app controls us photo mein nahi aate.
-- **Clock icon** se recent files dekhein, history clear karein ya **Remember history and position** off karein. Off karne par purani history bhi clear hoti hai. Resume ke liye pehle 4 seconds aur aakhri 3 seconds save nahi hote. App settings local file `~/.config/sns-player/settings.json` mein hain, ya aapke custom XDG config folder mein.
-- **Mini player** ko Esc se normal window mein laayein. Always-on-top ka behavior desktop aur window manager par depend karta hai.
+## Playlists and subtitles
+
+Opening one file starts that video immediately and lists other videos in the same directory. **Open folder** also scans subfolders. Multiple selected files and imported M3U or M3U8 playlists keep their order. Remote playlist entries are skipped.
+
+Press **P** for the playlist. Click an item to play it, drag to reorder, or type a search and press **Enter** to play the first match. Removing an item leaves its file on disk. The save icon exports local file paths to an M3U8 playlist. Share the videos separately if you move the playlist to another computer.
+
+Captions start off for each video. Use **CC** to select an embedded track or a matching subtitle file beside the video, such as `movie.srt` beside `movie.mp4`. Drop an external subtitle file onto a playing video to enable it immediately. The player reads SRT, WebVTT, ASS and SSA text. Advanced external ASS styling and animations are omitted. Captions already burned into the video remain visible.
+
+Choose **Settings → Audio track** to switch languages. In **Picture and sync**, a positive delay makes the chosen track play later.
+
+## Updates and privacy
+
+Save custom playlists first. Choose **⋯ → Update SNS Player** to check the [latest public release](https://github.com/Vinay-Singh-sns/SNS-player/releases). This action starts the entire update. The player downloads a newer stable installer to temporary storage, verifies the SHA-256 checksum, package name, version and architecture, then requests installation through Ubuntu. Approve the system authorization prompt if shown. The player restarts after installation succeeds and reopens the video that was playing.
+
+There is no scheduled check or installation on startup. Close the dialog during the download to cancel the update. If the package cannot be verified, installation stops. If Ubuntu declines authorization, the current version stays open. Click **Retry** to make a new online update request.
+
+If the check finishes without an update or fails, **Open .deb** lets you choose a newer local installer. Local packages require a separate **Install and restart** confirmation. Use a source you trust. Local installation checks package metadata but cannot verify the publisher. Installing a local package does not publish a release.
+
+Under **⋯ → Recent videos**, turn off **Remember history and position** to clear and disable history. Resume positions skip the first four seconds and the final three seconds. Preferences normally live in `~/.config/sns-player/settings.json` and follow `XDG_CONFIG_HOME` if set.
 
 ## Keyboard shortcuts
 
-| Keys | Kaam |
+| Keys | Action |
 | --- | --- |
-| Ctrl+O / Ctrl+Shift+O | Video files / folder kholein |
-| Ctrl+L / P | Playlist mein add karein / playlist dikhayein |
-| Space / K | Play ya pause |
-| Left / Right | 10 seconds peeche / aage |
+| Ctrl+O / Ctrl+Shift+O | Open files / open folder |
+| Ctrl+L / P | Add files / toggle playlist |
+| Space or K | Play or pause |
+| Left / Right | Seek back or forward 10 seconds |
 | Shift+Left / Shift+Right | Previous / next video |
-| Up / Down / M | Volume badhayein / ghatayein / mute |
-| [ / ] / Backspace | Speed kam / zyada / normal, range 0.25× se 3× |
-| , / . | Pause karke nominal frame rate ke hisaab se ek frame peeche / aage |
-| Home / 0–9 | Shuru se / 0% se 90% tak jump |
-| Ctrl+G | Seconds ya HH:MM:SS se seek |
-| B | Loop ka start, phir end, phir loop clear |
-| V / Ctrl+U | Subtitle menu / external file load |
-| F / F11 / Esc | Fullscreen / exit fullscreen ya mini player |
-| Ctrl+M | Mini player |
-| R / S / I | Rotate / PNG frame save / video details |
-| X / Ctrl+Q / F1 | Stop / quit / shortcuts |
+| Up / Down / M | Raise volume / lower volume / mute |
+| [ / ] / Backspace | Slow down / speed up / restore normal speed |
+| Comma / Period | Pause and step back or forward by one nominal frame |
+| Home / 0–9 / Ctrl+G | Restart / seek by tenths / jump to a time |
+| B | Set loop start, set loop end, then clear the loop |
+| V / Ctrl+U | Choose captions / load a subtitle file |
+| F or F11 / Esc | Toggle fullscreen / exit the current view |
+| Ctrl+M | Toggle mini player |
+| R / S / I | Rotate / save frame / show video details |
+| X / Ctrl+Q / F1 | Stop and go home / quit / show shortcuts |
 
-## Agar video ya sound mein dikkat aaye
+## Troubleshooting
 
-1. Doosri local video kholkar check karein. MP4, MKV, WebM, MOV, AVI aur kai doosre formats ka playback installed GStreamer decoders aur file ke codec par depend karta hai. Encrypted DRM streams supported nahi hain. 4K playback aur fast seeking performance hardware aur file par depend karte hain.
-2. Sound ke liye **M**, player volume, Ubuntu **Settings → Sound → Output** aur audio track check karein. Agar Hindi text ke boxes dikhte hain to `sudo apt install fonts-noto-core` chalayein.
-3. Terminal se `sns-player "/full/path/to/video.mp4"` chala kar error message dekhein. Agar packages missing hon to installer ki APT command dobara chalayein. App ko sudo ke saath launch na karein.
-4. Uninstall ke liye `sudo apt remove sns-player` use karein. Aapki videos delete nahi hoti. Agar playback history hatani hai to uninstall se pehle app mein history off karein.
+- For a playback error, try a second file and run `sns-player "/path/to/video.mp4"` in a terminal to see decoder messages. Codec support depends on the installed GStreamer plugins. Encrypted DRM streams are unsupported.
+- For missing sound, check mute, volume, the selected audio track and **Ubuntu Settings → Sound → Output**. For missing text glyphs, install `fonts-noto-core`.
+- For uneven playback, check **I** for the source rate, restore **1×**, try a local disk and compare the display refresh rate with the video frame rate.
+- To uninstall, run `sudo apt remove sns-player`. Your videos remain on disk. Disable playback history before uninstalling if you want it cleared.
 
-## Source and verification
+## Build and test
 
-This release includes Python source, Qt artwork, Debian packaging, an update workflow and a headless test suite. Ubuntu packages provide Python, PyQt5 and GStreamer. The package installs an Applications menu entry and a command-line launcher. It contains no custom installation scripts.
+From the source directory, run `sh build.sh`. The installer and SHA-256 checksum appear in `dist/`. With the runtime packages and FFmpeg installed, run both test suites.
 
-From the extracted release directory, rebuild with `./build.sh`. The resulting package is in `dist/`. With the runtime dependencies and Ubuntu's `ffmpeg` package installed, run the tests with `/usr/bin/python3 tests/test_player.py` and `/usr/bin/python3 tests/test_update.py`. They generate small local clips in a temporary directory and use a silent audio sink. Tests cover decoding, timing, transport, playlists, track switching, subtitles, mini mode, fullscreen state, resume and error recovery. They do not establish hardware audio output or desktop integration on every machine.
+```bash
+/usr/bin/python3 tests/test_player.py
+/usr/bin/python3 tests/test_update.py
+```
 
-SNS Player is distributed under GPL-3.0-or-later. See LICENSE and data/copyright. The Ubuntu dependencies remain separate system packages.
+Tests use generated local clips, an offscreen Qt window, a silent audio sink and offline release fixtures. See [SETUP.md](SETUP.md) in the source distribution for the GitHub release workflow.
+
+SNS Player is licensed under GPL-3.0-or-later. See LICENSE and data/copyright. System dependencies retain their own licenses.

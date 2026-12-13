@@ -41,12 +41,12 @@ def encode(*args):
 
 def setUpModule():
     global mp4, webm, mkv, srt
-    mp4 = work / "परीक्षण 2.mp4"
+    mp4 = work / "Review ★ 2.mp4"
     webm = work / "demo 10.webm"
     mkv = work / "mix.mkv"
     srt = work / "Captions.srt"
     srt.write_text(
-        "1\n00:00:00,010 --> 00:00:04,000\n<i>Hello</i> नमस्ते\n\n2\n00:00:05,000 --> 00:00:08,900\nSecond\n",
+        "1\n00:00:00,010 --> 00:00:04,000\n<i>Hello</i> 🌍\n\n2\n00:00:05,000 --> 00:00:08,900\nSecond\n",
         encoding="utf8",
     )
     common = [
@@ -91,7 +91,7 @@ def setUpModule():
 class LocalFiles(unittest.TestCase):
     def test_subtitles_time(self):
         self.assertEqual(stamp(3661), "1:01:01")
-        self.assertEqual(Captions(srt).at(2), "Hello नमस्ते")
+        self.assertEqual(Captions(srt).at(2), "Hello 🌍")
         self.assertEqual(Captions(srt).at(4.5), "")
         vtt = work / "test.vtt"
         vtt.write_text("WEBVTT\n\n00:02.200 --> 00:05.050 align:start\nHi &amp; bye")
@@ -255,7 +255,7 @@ class Playback(unittest.TestCase):
         w.p.audio(1)
         waitfor(lambda: w.p.tracks("audio")[1] == 1)
         w.load_sub(str(srt))
-        waitfor(lambda: w.screen.caption == "Hello नमस्ते")
+        waitfor(lambda: w.screen.caption == "Hello 🌍")
         w.subtitle_delay(5.0)
         waitfor(lambda: not w.screen.caption)
         w.subtitle_delay(0)
@@ -322,6 +322,151 @@ class Playback(unittest.TestCase):
         w.jump(11.5)
         QTest.qWait(900)
         self.assertTrue(w.p.playing and w.pos < 4)
+
+    def test_fullscreen_idle_over_button_and_resume(self):
+        self.open(mp4, webm)
+        w = self.w
+        self.assertIn(mp4.name, w.windowTitle())
+        self.assertTrue(w.header.isHidden())
+        self.assertTrue(w.side.isVisible())
+        QTest.mouseClick(w.full_btn, Qt.LeftButton)
+        QTest.qWait(100)
+        self.assertTrue(w.isFullScreen())
+        self.assertTrue(w.side.isHidden())
+        self.assertEqual(w.hide_timer.interval(), 1000)
+        screen_size = w.screen.size()
+        self.assertEqual(screen_size, w.shell.size())
+        QTest.mouseMove(w.full_btn, QPoint(11, 12))
+        w.notify("Temporary message", 4000)
+        QTest.qWait(750)
+        self.assertTrue(w.bottom.isVisible())
+        waitfor(w.bottom.isHidden, 0.6)
+        self.assertTrue(w.header.isHidden() and w.toast.isHidden())
+        self.assertEqual(w.screen.cursor().shape(), Qt.BlankCursor)
+        self.assertEqual(screen_size, w.screen.size())
+        QTest.mouseMove(w.screen, QPoint(155, 131))
+        waitfor(w.bottom.isVisible)
+        self.assertNotEqual(w.screen.cursor().shape(), Qt.BlankCursor)
+        w.toggle()
+        QTest.qWait(1100)
+        self.assertTrue(w.bottom.isVisible())
+        self.assertFalse(w.hide_timer.isActive())
+        w.toggle()
+        waitfor(w.bottom.isHidden, 1.5)
+        self.key(Qt.Key_Escape)
+        self.assertFalse(w.isFullScreen())
+        self.assertFalse(w.hide_timer.isActive())
+        self.assertTrue(w.bottom.isVisible())
+        self.assertTrue(w.header.isHidden())
+        self.assertNotEqual(w.screen.cursor().shape(), Qt.BlankCursor)
+
+    def test_fullscreen_drag_playlist_and_next_file(self):
+        self.open(mp4, webm)
+        w = self.w
+        self.key(Qt.Key_F11)
+        w.volume.setSliderDown(True)
+        w.hide_controls()
+        self.assertTrue(w.bottom.isVisible() and w.hide_timer.isActive())
+        w.volume.setSliderDown(False)
+        self.key(Qt.Key_P)
+        self.assertTrue(w.side.isVisible())
+        waitfor(w.side.isHidden, 1.5)
+        self.assertTrue(w.bottom.isHidden())
+        w.step()
+        waitfor(lambda: w.p.ready and w.path == str(webm))
+        waitfor(w.bottom.isHidden, 1.5)
+        self.assertTrue(w.isFullScreen())
+        self.assertTrue(w.side.isHidden())
+        w.stop()
+        self.assertTrue(w.header.isVisible())
+        self.assertFalse(w.isFullScreen())
+        self.assertFalse(w.hide_timer.isActive())
+
+    def test_menu_actions_and_title(self):
+        w = self.w
+        for playing in (False, True):
+            if playing:
+                self.open(webm)
+            button = w.more_btn if playing else w.home_menu
+            self.assertTrue(button.isVisible())
+            with (
+                patch.object(w, "popup") as popup,
+                patch.object(w, "browse") as browse,
+                patch.object(w, "check_updates") as update,
+            ):
+                button.click()
+                menu, anchor = popup.call_args.args
+                self.assertIs(anchor, button)
+                actions = {item.text().split("\t")[0]: item for item in menu.actions()}
+                self.assertTrue(actions["Recent videos"].menu().isWindow())
+                self.assertTrue(any("playlist" in name.lower() for name in actions))
+                actions["Open video…"].trigger()
+                actions["Update SNS Player…"].trigger()
+                browse.assert_called_once_with()
+                update.assert_called_once_with()
+                menu.deleteLater()
+        self.assertEqual(w.windowTitle().count(webm.name), 1)
+        self.assertTrue(w.header.isHidden())
+
+    def test_source_rate_and_pixel_aspect(self):
+        # Exercise a cadence above the old fixed polling limit and non-square pixels.
+        clip = work / "high-rate.mp4"
+        encode(
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=s=320x180:r=120,setsar=4/3",
+            "-frames:v",
+            "120",
+            "-threads",
+            "2",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            str(clip),
+        )
+        w = self.w
+        w.queue = [str(clip)]
+        received = []
+        original = w.p.frame
+
+        def record(preroll):
+            frame = original(preroll)
+            if frame is not None and not preroll:
+                received.append(frame.size())
+            return frame
+
+        with patch.object(w.p, "frame", side_effect=record):
+            w.load(str(clip))
+            waitfor(lambda: w.finished)
+        self.assertEqual(len(received), 120)
+        self.assertTrue(all((s.width(), s.height()) == (320, 180) for s in received))
+        self.assertAlmostEqual(w.p.fps, 120)
+        self.assertAlmostEqual(w.p.pixel_aspect, 4 / 3)
+        self.assertEqual(w.p.rate, 1)
+        self.assertEqual(read(w.p.sink, "drop"), 0)
+        self.assertEqual(read(w.p.sink, "sync"), 1)
+
+    def test_actual_size_pixels_and_paused_seek(self):
+        self.open(mp4)
+        w = self.w
+        w.toggle()
+        w.set_side(False)
+        w.set_mode("Actual size (1:1)")
+        w.resize(951, 581)
+        QTest.qWait(120)
+        before = w.screen.image
+        w.jump(6)
+        waitfor(lambda: w.screen.image is not before)
+        frame = w.screen.image
+        shot = w.screen.grab().toImage()
+        x = round((shot.width() - frame.width()) / 2)
+        y = round((shot.height() - frame.height()) / 2)
+        crop = shot.copy(x, y, frame.width(), frame.height()).convertToFormat(QImage.Format_RGB32)
+        self.assertEqual(crop, frame)
+        self.assertNotEqual(before, frame)
+        self.assertEqual(shot.pixelColor(1, 1).name(), "#000000")
 
     def test_modes(self):
         w = self.w
