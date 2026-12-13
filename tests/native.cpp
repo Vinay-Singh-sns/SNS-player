@@ -61,8 +61,51 @@ int main(int argc, char **argv) {
             << w.e.num("frame-drop-count");
     CHECK(w.e.frames - frames >= 5 && w.e.num("time-pos") > p + .7);
     CHECK(!w.bar->isVisible());
-    w.toggle();
+    // Send pointer events through the window so hit testing and the player
+    // event filter run, including on the OpenGL widget.
+    auto mouse = [&](QEvent::Type type, QPoint point) {
+        bool move = type == QEvent::MouseMove;
+        QMouseEvent ev(type, point, point, w.mapToGlobal(point), move ? Qt::NoButton : Qt::LeftButton,
+                       move || type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton,
+                       Qt::NoModifier);
+        QApplication::sendEvent(w.windowHandle(), &ev);
+    };
+    auto press = [&](QEvent::Type type) {
+        QPoint pt = w.video->geometry().center();
+        mouse(type, pt);
+        mouse(QEvent::MouseButtonRelease, pt);
+    };
+    auto doubleClick = [&](bool native) {
+        press(QEvent::MouseButtonPress);
+        wait(260);
+        press(native ? QEvent::MouseButtonDblClick : QEvent::MouseButtonPress);
+    };
+    QApplication::setDoubleClickInterval(420);
+    CHECK(w.windowFlags().testFlag(Qt::FramelessWindowHint));
+    CHECK(w.titleBar->isVisible() && w.video->y() == w.titleBar->height());
+    CHECK(w.titleBar->grab().toImage().pixelColor(50, 4) == QColor(Qt::black));
+    doubleClick(true);
+    CHECK(w.isFullScreen() && !w.titleBar->isVisible());
+    CHECK(until([&] { return !w.bar->isVisible(); }, 1800));
+    CHECK(!w.e.flag("pause") && w.video->geometry() == w.rect());
+    CHECK(w.e.regions().isEmpty() && w.cursor().shape() == Qt::BlankCursor);
+    grab("fullscreen");
+    mouse(QEvent::MouseMove, QPoint(76, 80));
+    mouse(QEvent::MouseMove, QPoint(79, 81));
+    CHECK(w.bar->isVisible() && w.cursor().shape() != Qt::BlankCursor);
+    doubleClick(false);
+    CHECK(!w.isFullScreen() && w.isMaximized() && w.titleBar->isVisible());
+    press(QEvent::MouseButtonPress);
     CHECK(until([&] { return w.paused; }));
+    w.list->click();
+    w.notify("Volume");
+    doubleClick(true);
+    CHECK(w.isFullScreen() && !w.side->isVisible());
+    CHECK(until([&] { return w.e.regions().isEmpty(); }, 1800));
+    CHECK(w.e.flag("pause") && w.cursor().shape() == Qt::BlankCursor);
+    QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QApplication::sendEvent(&w, &esc);
+    CHECK(w.isMaximized() && w.titleBar->isVisible() && w.bar->isVisible());
     grab("paused");
     w.list->click();
     CHECK(w.side->isVisible() && w.list->isChecked());
@@ -95,7 +138,7 @@ int main(int argc, char **argv) {
     w.checkpoint();
     Preferences saved;
     CHECK(saved.recent.contains(input) && saved.resume.value(input).toDouble() > 4);
-    w.fullscreen();
+    w.full->click();
     w.toggle();
     CHECK(until([&] { return !w.paused && !w.bar->isVisible(); }, 3000));
     CHECK(w.isFullScreen());
