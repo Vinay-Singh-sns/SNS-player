@@ -1,13 +1,17 @@
-"""Small GStreamer 1.x playbin adapter. All Python calls run on the Qt thread.
+"""GStreamer playbin adapter with clocked frame delivery to Qt.
 
-The audio sink is the playback clock. A bounded, synchronised appsink hands
-off only the newest rendered frame. No decoder threads call into Python.
+The streaming thread only queues a notification. Qt pulls the corresponding
+sample, draws directly from its read-only buffer and releases it after use.
 """
 
 import ctypes as C
 import sys
+import time
 from pathlib import Path
+from weakref import finalize
 
+from PyQt5 import sip
+from PyQt5.QtCore import QObject, pyqtSignal
 from PyQt5.QtGui import QImage
 
 P, S, I, U = C.c_void_p, C.c_char_p, C.c_int, C.c_uint
@@ -61,6 +65,19 @@ class VideoMeta(C.Structure):
     ]
 
 
+class MapInfo(C.Structure):
+    # GstMapInfo, including the four reserved ABI slots.
+    _fields_ = [
+        ("memory", P),
+        ("flags", I),
+        ("data", P),
+        ("size", C.c_size_t),
+        ("maxsize", C.c_size_t),
+        ("user_data", P * 4),
+        ("reserved", P * 4),
+    ]
+
+
 class Error(C.Structure):
     _fields_ = [("domain", U), ("code", I), ("message", S)]
 
@@ -84,7 +101,10 @@ read_int = fn(gst, "gst_structure_get_int", I, P, S, P)
 read_frac = fn(gst, "gst_structure_get_fraction", I, P, S, P, P)
 get_buf = fn(gst, "gst_sample_get_buffer", P, P)
 get_meta = fn(video, "gst_buffer_get_video_meta", C.POINTER(VideoMeta), P)
-extract = fn(gst, "gst_buffer_extract", C.c_size_t, P, C.c_size_t, P, C.c_size_t)
+map_buffer = fn(gst, "gst_buffer_map", I, P, P, I)
+unmap_buffer = fn(gst, "gst_buffer_unmap", None, P, P)
+SinkCallback = C.CFUNCTYPE(I, P, P)
+connect_signal = fn(obj, "g_signal_connect_data", C.c_ulong, P, S, SinkCallback, P, P, I)
 pull = fn(app, "gst_app_sink_try_pull_sample", P, P, T)
 preroll = fn(app, "gst_app_sink_try_pull_preroll", P, P, T)
 query_pos = fn(gst, "gst_element_query_position", I, P, I, P)
@@ -117,20 +137,34 @@ def element(name):
     return p
 
 
-class Player:
+def release_frame(sample, buf, mapping):
+    unmap_buffer(buf, ref(mapping))
+    unref(sample)
+
+
+class Player(QObject):
+    frame_available = pyqtSignal(bool, float)
+
     def __init__(self, silent=False):
+        super().__init__()
         self.pipe = element("playbin")
         self.bus = get_bus(self.pipe)
         self.sink = element("appsink")
         fmt = "BGRx" if sys.byteorder == "little" else "xRGB"
-        caps = caps_from(f"video/x-raw,format={fmt},pixel-aspect-ratio=1/1".encode())
+        # Leave resolution, pixel aspect and timestamps to the source.
+        caps = caps_from(f"video/x-raw,format={fmt}".encode())
         put(self.sink, "caps", P(caps))
         unref(caps)
-        put(self.sink, "max-buffers", U(1))
-        put(self.sink, "drop", 1)
+        put(self.sink, "max-buffers", U(3))
+        put(self.sink, "drop", 0)
         put(self.sink, "sync", 1)
         put(self.sink, "enable-last-sample", 0)
-        put(self.sink, "wait-on-eos", 0)
+        put(self.sink, "wait-on-eos", 1)
+        put(self.sink, "emit-signals", 1)
+        # Keep the native callback alive until the sink has stopped.
+        self._announce = SinkCallback(self._on_sample)
+        connect_signal(self.sink, b"new-sample", self._announce, None, None, 0)
+        connect_signal(self.sink, b"new-preroll", self._announce, P(1), None, 0)
         put(self.pipe, "video-sink", P(self.sink))
         if silent:  # Test mode only. Keep clock synchronisation without a sound card.
             audio = element("fakesink")
@@ -144,12 +178,18 @@ class Player:
         self.rate = 1.0
         self.active = self.ready = self.playing = False
         self.width = self.height = self.fps = 0
+        self.pixel_aspect = 1.0
         self.start = 0
+
+    def _on_sample(self, sink, is_preroll):
+        self.frame_available.emit(bool(is_preroll), time.monotonic())
+        return 0  # GST_FLOW_OK
 
     def open(self, path, start=0, playing=True):
         self.stop()
         self.active, self.start, self.playing = True, start, playing
         self.width = self.height = self.fps = 0
+        self.pixel_aspect = 1.0
         put(self.pipe, "uri", S(Path(path).absolute().as_uri().encode()))
         self.subtitles(None)
         if not set_state(self.pipe, PAUSED):
@@ -176,6 +216,7 @@ class Player:
             release(self.bus)
             release(self.pipe)
             self.pipe = None
+            self._announce = None
 
     def events(self):
         result = []
@@ -263,12 +304,16 @@ class Player:
             tracks.append(str(i + 1) + ("  ·  " + "  ·  ".join(parts) if parts else ""))
         return tracks, read(self.pipe, "current-" + kind)
 
-    def frame(self):
-        if not self.active:
+    def frame(self, is_preroll=False):
+        # A playing pipeline sends the preroll frame again at its presentation time.
+        if not self.active or (is_preroll and self.playing):
             return
-        sample = pull(self.sink, 0) if self.playing and self.ready else preroll(self.sink, 0)
+        sample = (preroll if is_preroll else pull)(self.sink, 0)
         if not sample:
             return
+        buf = get_buf(sample)
+        mapping = MapInfo()
+        mapped = False
         try:
             s = get_struct(get_caps(sample), 0)
             w, h, n, d = I(), I(), I(), I()
@@ -277,7 +322,9 @@ class Player:
             read_frac(s, b"framerate", ref(n), ref(d))
             self.width, self.height = w.value, h.value
             self.fps = n.value / d.value if d.value else 0
-            buf = get_buf(sample)
+            pn, pd = I(), I()
+            read_frac(s, b"pixel-aspect-ratio", ref(pn), ref(pd))
+            self.pixel_aspect = pn.value / pd.value if pn.value > 0 and pd.value > 0 else 1.0
             row, offset = self.width * 4, 0
             meta = get_meta(buf)
             if meta:
@@ -285,13 +332,20 @@ class Player:
             size = row * self.height
             if row < self.width * 4 or size <= 0 or size > 512 * 1024**2:
                 return
-            image = QImage(row // 4, self.height, QImage.Format_RGB32)
-            if image.isNull() or image.bytesPerLine() != row:
+            mapped = map_buffer(buf, ref(mapping), 1)  # GST_MAP_READ
+            if not mapped or not mapping.data or offset + size > mapping.size:
                 return
-            if extract(buf, offset, int(image.bits()), size) != size:
+            pixels = sip.voidptr(mapping.data + offset, size, False)
+            image = QImage(pixels, self.width, self.height, row, QImage.Format_RGB32)
+            if image.isNull():
                 return
-            if row != self.width * 4:
-                image = image.copy(0, 0, self.width, self.height)
+            # Keep the decoder's sample alive for exactly as long as this QImage.
+            # Any consumer needing an independent image must use image.copy().
+            finalize(image, release_frame, sample, buf, mapping)
+            sample = None
             return image
         finally:
-            unref(sample)
+            if sample:
+                if mapped:
+                    unmap_buffer(buf, ref(mapping))
+                unref(sample)

@@ -242,6 +242,8 @@ class UpdateDialog(QDialog):
         self.check()
 
     def check(self):
+        if self.installing:
+            return
         self.run("check", lambda: latest(self.current))
 
     def choose(self):
@@ -258,22 +260,31 @@ class UpdateDialog(QDialog):
         self.sequence += 1
         seq = self.sequence
         self.installing = mode == "install"
+        self.candidate = None
         self.primary.hide()
         self.retry.hide()
-        self.file_btn.setEnabled(not self.installing)
+        # An online install must never begin behind the local package chooser.
+        self.file_btn.setEnabled(False)
         self.site_btn.setEnabled(not self.installing)
         self.dismiss.setEnabled(not self.installing)
+        self.dismiss.setText("Close" if self.installing else "Cancel")
+        self.dismiss.setAccessibleName(self.dismiss.text())
+        self.dismiss.setToolTip(self.dismiss.text())
+        self.explanation.setToolTip("")
         if self.installing:
             self.title.setText("Installing the update…")
             self.explanation.setText(
-                "Approve the Ubuntu password prompt. The player will restart after installation."
+                "Approve the Ubuntu authorization prompt if shown. SNS Player will restart after installation."
             )
         elif mode == "file":
             self.title.setText("Checking package…")
             self.explanation.setText("Checking the app name, version and architecture.")
         else:
-            self.title.setText("Checking for a newer version…")
-            self.explanation.setText("GitHub Releases  ·  " + REPO)
+            self.title.setText("Checking for updates…")
+            self.explanation.setText(
+                "If an update is available, SNS Player will download it from GitHub, "
+                "verify the package and ask Ubuntu to install it."
+            )
 
         def worker():
             result = None
@@ -303,6 +314,9 @@ class UpdateDialog(QDialog):
             return
         self.installing = False
         self.dismiss.setEnabled(True)
+        self.dismiss.setText("Close")
+        self.dismiss.setToolTip("Close")
+        self.dismiss.setAccessibleName("Close")
         self.site_btn.setEnabled(True)
         self.file_btn.setEnabled(True)
         self.candidate = None
@@ -323,17 +337,24 @@ class UpdateDialog(QDialog):
         elif result is None:
             self.title.setText("You’re up to date")
             self.explanation.setText("No newer stable release is available from " + REPO + ".")
-        else:
+        elif mode == "check" and result.online:
+            # Only an explicitly requested, verified online update can skip the
+            # second in-app confirmation. Ubuntu still controls authorization.
+            self.candidate = result
+            self.apply()
+            return
+        elif mode == "file" and not result.online:
             self.candidate = result
             self.title.setText("Version " + result.version + " is ready")
-            detail = (
-                "GitHub release checksum verified."
-                if result.online
-                else "Local file. Only install it if you trust its source."
+            self.explanation.setText(
+                result.source + "\nLocal file. Only install it if you trust its source."
             )
-            self.explanation.setText(result.source + "\n" + detail)
             self.explanation.setToolTip("SHA-256  " + result.sha256)
             self.primary.show()
+        else:
+            self.title.setText("Update stopped")
+            self.explanation.setText("The package source could not be verified.")
+            self.retry.show()
         self.adjustSize()
 
     def apply(self):
@@ -342,6 +363,7 @@ class UpdateDialog(QDialog):
         package = self.candidate
         self.window.checkpoint()
         self.run("install", lambda: install(package))
+        self.title.setText(f"Installing SNS Player {package.version}…")
 
     def reject(self):
         if not self.installing:

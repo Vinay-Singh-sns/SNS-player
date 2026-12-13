@@ -14,58 +14,56 @@ from PyQt5.QtWidgets import (
 )
 
 STYLE = """
-QWidget {color:#f8f8f8; font-size:14px;}
-QMainWindow,QDialog,QWidget#shell,QMessageBox {background:#000000;}
-QWidget#bar,QWidget#bottom {background:#060606;}
-QWidget#side {background:#0b0b0b; border-left:1px solid #242424;}
-QWidget#bar { border-bottom: 1px solid #222222; }
-QWidget#bottom {border-top:1px solid #222222;}
+QWidget {color:#eef6ff; font-size:14px;}
+QMainWindow,QDialog,QWidget#shell,QMessageBox {background:#050c19;}
+QWidget#bar,QWidget#bottom {background:#091423;}
+QWidget#side {background:#0b1728; border-left:1px solid #213247;}
+QWidget#bar {border-bottom:1px solid #1b2b40;}
+QWidget#bottom {border-top:1px solid #213247;}
 QLabel#word {font-size:18px; font-weight:700;}
 QLabel#hero {font-size:42px; font-weight:700; letter-spacing:-1px;}
-QLabel#hint {font-size:16px; color:#bdbdbd;}
+QLabel#hint {font-size:16px; color:#b4c9df;}
 QLabel#title {font-size:16px; font-weight:600;}
-QLabel#dim {font-size:13px; color:#b2b2b2;}
-QLabel#count {font-weight:600; font-size:12px; color:#7be6c9; padding:4px 8px; background:#102921;border-radius:7px;}
-QLabel#toast {font-size:14px; font-weight:600; background:rgba(20,20,20,228); color:white; padding:9px 15px; border-radius:9px;}
-QPushButton {border:0; border-radius:8px; background:transparent; padding:0 8px; font-weight:500;}
-QPushButton:hover,QPushButton:checked {background:#202020;}
-QPushButton:pressed {background:#353535;}
-QPushButton:disabled {color:#757575;}
-QPushButton#soft,QPushButton#chip {background:#151515;border:1px solid #303030;}
-QPushButton#soft:hover,QPushButton#chip:hover {background:#242424;}
-QPushButton#ghost {border:1px solid #444444; color:#f5f5f5; background:rgba(11,11,11,220); padding:0 18px;font-size:15px;font-weight:600;}
-QPushButton#ghost:hover {background:#202020;}
-QPushButton#primary,QPushButton#go {background:#65e8c5; color:#031912; font-weight:600; font-size:15px; padding:0 18px;}
-QPushButton#go {padding:0;border-radius:23px;}
-QPushButton#primary:hover,QPushButton#go:hover {background:#8ef3d6;}
-QPushButton#primary:pressed,QPushButton#go:pressed {background:#4bc9a8;}
-QPushButton#item {background:#121212; text-align:left; padding:0 14px;}
-QPushButton#item:hover {background:#232323;}
-QPushButton#update {color:#78e8c4; background:#0a1512; border:1px solid #214538; padding:0 12px;}
-QPushButton#update:hover {background:#16382c;}
-QPushButton#link {color:#74e2c5; font-size:13px;}
-QMenu {background:#101010; border:1px solid #303030; padding:6px;}
-QMenu::item {padding:7px 25px 7px 12px; border-radius:5px;}
-QMenu::item:selected {background:#292929;}
-QMenu::item:disabled {color:#909090;}
-QMenu::separator {height:1px; background:#333333; margin:5px 8px;}
-QToolTip {background:#202020; color:white; padding:4px; border:1px solid #3b3b3b;}
+QLabel#dim {font-size:13px; color:#b4c6de;}
+QLabel#count {font-weight:600; font-size:12px; color:#91dcff; padding:4px 8px; background:#123556; border-radius:8px;}
+QLabel#toast {font-size:14px; font-weight:600; background:rgba(10,26,46,235); color:#effaff; padding:9px 15px; border-radius:10px; border:1px solid #284763;}
+QPushButton {border:0; border-radius:9px; background:transparent; padding:0 8px; font-weight:500;}
+QPushButton:hover,QPushButton:checked {background:#1d324c;}
+QPushButton:pressed {background:#294b6b;}
+QPushButton:disabled {color:#74869b;}
+QPushButton#soft,QPushButton#chip {background:#122338; border:1px solid #293f59;}
+QPushButton#soft:hover,QPushButton#chip:hover {background:#1d3d5e; border-color:#3778a5;}
+QPushButton#ghost {border:1px solid #415b77; color:#e6f3ff; background:rgba(14,29,48,215); padding:0 18px; font-size:15px; font-weight:600;}
+QPushButton#ghost:hover {background:#193552; border-color:#69cfff;}
+QPushButton#primary,QPushButton#go {background:#65ccff; color:#04192b; font-weight:600; font-size:15px; padding:0 18px;}
+QPushButton#go {padding:0; border-radius:23px;}
+QPushButton#primary:hover,QPushButton#go:hover {background:#96ddff;}
+QPushButton#primary:pressed,QPushButton#go:pressed {background:#42adea;}
+QPushButton#item {background:#0e1e33; border:1px solid #192f48; text-align:left; padding:0 14px;}
+QPushButton#item:hover {background:#163352; border-color:#316997;}
+QPushButton#link {color:#78d2ff; font-size:13px;}
+QMenu {background:#0d1c30; border:1px solid #2a415c; padding:6px;}
+QMenu::item {padding:7px 24px 7px 12px; border-radius:6px;}
+QMenu::item:selected {background:#1b4162; color:#f2fbff;}
+QMenu::item:disabled {color:#90a5bf;}
+QMenu::separator {height:1px; background:#273c55; margin:5px 8px;}
+QToolTip {background:#13283f; color:#effaff; padding:4px; border:1px solid #335276;}
 QListWidget {background:transparent; border:0; padding:0; outline:none;}
-QListWidget::item {border-radius:6px; padding:11px 7px; margin:2px; color:#dbdbdb;}
-QListWidget::item:hover {background:#1c1c1c;}
-QListWidget::item:selected {background:#102822; color:#83f3d6;}
-QLineEdit,QDoubleSpinBox,QSpinBox,QComboBox {background:#080808; color:white; border:1px solid #333333; border-radius:6px; padding:7px; selection-background-color:#28776c;}
-QLineEdit:focus {border-color:#57cdb3;}
-QComboBox QAbstractItemView {background:#101010; color:white;selection-background-color:#275755;}
+QListWidget::item {border-radius:7px; padding:11px 7px; margin:2px; color:#d4e3f6;}
+QListWidget::item:hover {background:#112b48;}
+QListWidget::item:selected {background:#113955; color:#8bddff;}
+QLineEdit,QDoubleSpinBox,QSpinBox,QComboBox {background:#061222; color:#f1f7ff; border:1px solid #293e58; border-radius:7px; padding:7px; selection-background-color:#165782;}
+QLineEdit:focus {border-color:#55bff9;}
+QComboBox QAbstractItemView {background:#0d1c30; color:white; selection-background-color:#155780;}
 QScrollBar:vertical {width:8px; background:transparent;}
-QScrollBar::handle:vertical {background:#494949; border-radius:4px; min-height:24px;}
+QScrollBar::handle:vertical {background:#415e7b; border-radius:4px; min-height:24px;}
 QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {height:0;}
 QScrollBar::add-page:vertical,QScrollBar::sub-page:vertical {background:transparent;}
-QSlider::groove:horizontal {height:4px; border-radius:2px; background:#3b3b3b;}
-QSlider::sub-page:horizontal {background:#64e2c1; border-radius:2px;}
-QSlider::handle:horizontal {background:#f7f7f7; width:12px; margin:-4px 0; border-radius:6px;}
-QDialog QPushButton {min-height:34px; background:#252525; padding:0 16px;}
-QDialog QPushButton:hover {background:#373737;}
+QSlider::groove:horizontal {height:4px; border-radius:2px; background:#304661;}
+QSlider::sub-page:horizontal {background:#65ccff; border-radius:2px;}
+QSlider::handle:horizontal {background:#e6f7ff; width:12px; margin:-4px 0; border-radius:6px;}
+QDialog QPushButton {min-height:34px; background:#172c45; padding:0 16px;}
+QDialog QPushButton:hover {background:#254769;}
 """
 
 
@@ -233,23 +231,42 @@ class Screen(QWidget):
 
     def paintEvent(self, event):
         p = QPainter(self)
-        p.fillRect(self.rect(), Qt.black)
         w, h = self.width(), self.height()
         if self.image is not None:
             p.save()
-            p.setRenderHint(QPainter.SmoothPixmapTransform)
             p.translate(w / 2, h / 2)
             p.rotate(self.rotation)
             if self.rotation % 180:
                 w, h = h, w
-            ratio = {"16:9": 16 / 9, "4:3": 4 / 3, "Stretch": w / max(1, h)}.get(
-                self.mode, self.image.width() / self.image.height()
-            )
-            rw = (max if self.mode == "Fill" else min)(w, h * ratio)
-            rh = rw / ratio
-            p.drawImage(QRectF(-rw / 2, -rh / 2, rw, rh), self.image)
+            iw, ih = self.image.width(), self.image.height()
+            scale = self.devicePixelRatioF()
+            if self.mode == "Actual size (1:1)":
+                rw, rh = iw / scale, ih / scale
+            else:
+                ratio = {"16:9": 16 / 9, "4:3": 4 / 3, "Stretch": w / max(1, h)}.get(
+                    self.mode, iw * self.window.p.pixel_aspect / ih
+                )
+                rw = (max if self.mode == "Fill" else min)(w, h * ratio)
+                rh = rw / ratio
+            native = round(rw * scale) == iw and round(rh * scale) == ih
+            if native:
+                # Align both edges to physical pixels, including on HiDPI displays.
+                x = round((w * scale - iw) / 2) / scale - w / 2
+                y = round((h * scale - ih) / 2) / scale - h / 2
+                target = QRectF(x, y, iw / scale, ih / scale)
+            else:
+                p.setRenderHint(QPainter.SmoothPixmapTransform)
+                target = QRectF(-rw / 2, -rh / 2, rw, rh)
+            # Skip the background fill whenever the picture covers the viewport.
+            if rw < w or rh < h:
+                p.save()
+                p.resetTransform()
+                p.fillRect(self.rect(), Qt.black)
+                p.restore()
+            p.drawImage(target, self.image)
             p.restore()
         else:
+            p.fillRect(self.rect(), Qt.black)
             p.setPen(QColor(MUTED))
             p.drawText(self.rect(), Qt.AlignCenter, self.window.status)
         if self.caption:
@@ -259,7 +276,10 @@ class Screen(QWidget):
             font.setWeight(QFont.DemiBold)
             p.setFont(font)
             flags = Qt.AlignHCenter | Qt.AlignBottom | Qt.TextWordWrap
-            b = self.rect().adjusted(round(0.045 * w), 0, -round(0.045 * w), -round(0.064 * h))
+            margin = round(0.064 * h)
+            if self.window.isFullScreen() and self.window.bottom.isVisible():
+                margin = max(margin, self.window.bottom.height() + 15)
+            b = self.rect().adjusted(round(0.045 * w), 0, -round(0.045 * w), -margin)
             r = p.boundingRect(b, flags, self.caption)
             p.fillRect(r.adjusted(-9, -3, 9, 4), QColor(0, 0, 0, 166))
             p.setPen(Qt.white)
@@ -281,9 +301,6 @@ class Screen(QWidget):
             self.no_click = True
             self.click.stop()
             self.window.full()
-
-    def mouseMoveEvent(self, e):
-        self.window.show_controls()
 
     def wheelEvent(self, e):
         v = e.angleDelta().y()

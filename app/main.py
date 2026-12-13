@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from threading import Thread
 
-from art import DARK, LOGO, MINT, MUTED, WHITE, icon
+from art import DARK, LOGO, MUTED, SKY, WHITE, icon
 from engine import Player
 from media import (
     SUB_FILTER,
@@ -24,8 +24,8 @@ from media import (
     siblings,
     stamp,
 )
-from PyQt5.QtCore import QPoint, QStandardPaths, Qt, QTimer, QUrl, pyqtSignal
-from PyQt5.QtGui import QColor, QDesktopServices, QIcon, QPalette, QTransform
+from PyQt5.QtCore import QEvent, QPoint, QStandardPaths, Qt, QTimer, QUrl, pyqtSignal
+from PyQt5.QtGui import QColor, QCursor, QDesktopServices, QIcon, QPalette, QTransform
 from PyQt5.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -42,14 +42,16 @@ from PyQt5.QtWidgets import (
     QMessageBox,
     QSizePolicy,
     QStackedWidget,
+    QToolTip,
     QWidget,
 )
 from widgets import STYLE, Home, LineSlider, Screen, Timeline, box, button, label
 
 NAME = "SNS Player"
-VERSION = "1.1.0"
+VERSION = "1.3.0"
 SPEEDS = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0]
-MODES = ["Fit", "Fill", "Stretch", "16:9", "4:3"]
+HIDE_DELAY_MS = 1000
+MODES = ["Fit", "Actual size (1:1)", "Fill", "Stretch", "16:9", "4:3"]
 DEFAULT_COLOR = {"brightness": 0.0, "contrast": 1.0, "saturation": 1.0}
 
 
@@ -111,24 +113,9 @@ class Window(QMainWindow):
         logo.setPixmap(QIcon(LOGO).pixmap(36, 36))
         bar.addWidget(logo)
         bar.addWidget(label(NAME, "word"))
-        bar.addSpacing(11)
-        self.open_btn = button("open", "Open video  ·  Ctrl+O", self.browse, "Open", "soft", size=17)
-        self.open_btn.hide()
-        bar.addWidget(self.open_btn)
-        self.name = label("", "dim")
-        self.name.setAlignment(Qt.AlignCenter)
-        self.name.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        bar.addWidget(self.name, 1)
-        self.update_btn = button(
-            "update", "Check for updates", self.check_updates, "Update", "update", MINT, 17
-        )
-        bar.addWidget(self.update_btn)
-        self.recent_btn = button("clock", "Recent videos", self.recents)
-        bar.addWidget(self.recent_btn)
-        self.list_btn = button("list", "Playlist  ·  P", self.toggle_side, "Playlist", "soft", size=19)
-        bar.addWidget(self.list_btn)
-        self.more_btn = button("more", "More options", self.more)
-        bar.addWidget(self.more_btn)
+        bar.addStretch()
+        self.home_menu = button("more", "More options", self.more, kind="soft", size=21)
+        bar.addWidget(self.home_menu)
         middle = box(spacing=0)
         root.addLayout(middle, 1)
         self.stack = QStackedWidget()
@@ -159,9 +146,19 @@ class Window(QMainWindow):
         self.toast.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.toast_timer = QTimer(self, singleShot=True)
         self.toast_timer.timeout.connect(self.toast.hide)
-        self.hide_timer = QTimer(self, singleShot=True, interval=2600)
+        self.last_pointer = None
+        self.hide_timer = QTimer(
+            self, singleShot=True, interval=HIDE_DELAY_MS, timerType=Qt.PreciseTimer
+        )
         self.hide_timer.timeout.connect(self.hide_controls)
-        self.tick_timer = QTimer(self, interval=12, timerType=Qt.PreciseTimer)
+        # Movement over the controls counts as activity. Hover alone never pins them.
+        for panel in (self.bottom, self.screen, self.side):
+            for child in (panel, *panel.findChildren(QWidget)):
+                child.setMouseTracking(True)
+                child.installEventFilter(self)
+        self.p.frame_available.connect(self.present_frame, Qt.QueuedConnection)
+        # Only transport, subtitles and bus events need a polling timer.
+        self.tick_timer = QTimer(self, interval=25, timerType=Qt.PreciseTimer)
         self.tick_timer.timeout.connect(self.tick)
         self.scanned.connect(self.got_files)
         self.neighbours.connect(self.apply_neighbours)
@@ -278,7 +275,8 @@ class Window(QMainWindow):
         self.cc = button("cc", "Subtitles  ·  V", self.sub_menu)
         self.tune = button("tune", "Audio and video settings", self.options)
         self.full_btn = button("full", "Fullscreen  ·  F", self.full, size=22)
-        for b in [self.rate_btn, self.cc, self.tune, self.full_btn]:
+        self.more_btn = button("more", "More options", self.more, size=21)
+        for b in [self.rate_btn, self.cc, self.tune, self.more_btn, self.full_btn]:
             right.addWidget(b)
 
     def notify(self, text, ms=1900):
@@ -289,6 +287,8 @@ class Window(QMainWindow):
         self.toast.move((self.width() - self.toast.width()) // 2, 76 if self.header.isVisible() else 18)
         self.toast.show()
         self.toast.raise_()
+        if self.isFullScreen() and self.p.playing:
+            ms = min(ms, HIDE_DELAY_MS)
         self.toast_timer.start(ms)
 
     def rebuild_recents(self):
@@ -297,7 +297,7 @@ class Window(QMainWindow):
         for path in self.prefs.recent[:3]:
             pos = self.prefs.resume.get(path, 0)
             b = button(
-                "play", path, lambda f=path: self.accept_files([f]), " ", "item", MINT, 15, height=48
+                "play", path, lambda f=path: self.accept_files([f]), " ", "item", SKY, 15, height=48
             )
             b.setProperty("path", path)
             b.setProperty("resumeTime", stamp(pos) if isinstance(pos, (int, float)) and pos > 0 else "")
@@ -306,11 +306,6 @@ class Window(QMainWindow):
         self.layout_titles()
 
     def layout_titles(self):
-        self.name.setText(
-            self.name.fontMetrics().elidedText(
-                Path(self.path).name, Qt.ElideMiddle, max(0, self.name.width() - 8)
-            )
-        )
         count = self.cards.count()
         shown = min(count, max(1, self.stack.width() // 255))
         for i in range(count):
@@ -324,8 +319,9 @@ class Window(QMainWindow):
             )
             b.setText("  " + title.replace("&", "&&") + ("   ·   " + tail if tail else ""))
 
-    def recents(self):
-        m = QMenu(self)
+    def recent_menu(self, parent=None):
+        m = QMenu("Recent videos", parent or self)
+        m.setIcon(icon("clock", SKY))
         for path in self.prefs.recent:
             text = self.fontMetrics().elidedText(Path(path).name, Qt.ElideMiddle, 400)
             action(m, text.replace("&", "&&"), lambda f=path: self.accept_files([f]))
@@ -336,7 +332,10 @@ class Window(QMainWindow):
         action(
             m, "Clear history", self.clear_history, enabled=bool(self.prefs.recent or self.prefs.resume)
         )
-        self.popup(m, self.recent_btn)
+        return m
+
+    def recents(self):
+        self.popup(self.recent_menu(), self.home_menu)
 
     def clear_history(self):
         self.prefs.recent.clear()
@@ -452,14 +451,14 @@ class Window(QMainWindow):
         else:
             self.refresh_list()
             self.sync_buttons()
-        if len(self.queue) > 1 and not self.mini:
+        if len(self.queue) > 1 and not self.mini and not self.isFullScreen():
             self.set_side(True)
 
     def refresh_list(self):
         self.items.clear()
         for path in self.queue:
             item = QListWidgetItem(
-                icon("play", MINT) if path == self.path else icon("file", MUTED), Path(path).name
+                icon("play", SKY) if path == self.path else icon("file", MUTED), Path(path).name
             )
             item.setData(Qt.UserRole, path)
             item.setToolTip(path)
@@ -557,7 +556,11 @@ class Window(QMainWindow):
         if self.mini and show:
             self.toggle_mini()
         self.side.setVisible(show)
-        self.list_btn.setIcon(icon("list", MINT if show else WHITE))
+        self.side.setContentsMargins(
+            0, 0, 0, self.bottom.height() if show and self.isFullScreen() else 0
+        )
+        if show and self.isFullScreen():
+            self.show_controls()
         if not show:
             self.search.clear()
             self.shell.setFocus()
@@ -570,12 +573,12 @@ class Window(QMainWindow):
         self.shuffle = not self.shuffle
         self.shuffle_bag.clear()
         self.past.clear()
-        self.rand_btn.setIcon(icon("shuffle", MINT if self.shuffle else WHITE))
+        self.rand_btn.setIcon(icon("shuffle", SKY if self.shuffle else WHITE))
         self.notify("Shuffle " + ("on" if self.shuffle else "off"))
 
     def repeat_toggle(self):
         self.repeat = (self.repeat + 1) % 3
-        self.loop_btn.setIcon(icon("repeat", MINT if self.repeat else WHITE))
+        self.loop_btn.setIcon(icon("repeat", SKY if self.repeat else WHITE))
         self.loop_btn.setText("1" if self.repeat == 2 else "")
         text = ["Repeat off", "Repeat playlist", "Repeat video"][self.repeat]
         self.loop_btn.setToolTip(text)
@@ -625,6 +628,7 @@ class Window(QMainWindow):
         self.finished = False
         self.jump(0)
         self.p.play(True)
+        self.show_controls()
         self.tick_timer.start()
         self.sync_buttons()
 
@@ -648,19 +652,18 @@ class Window(QMainWindow):
         self.status = "Opening video…"
         self.screen.update()
         self.stack.setCurrentWidget(self.screen)
-        self.open_btn.show()
-        self.show_controls()
+        self.header.hide()
         self.elapsed.setText("00:00")
         self.duration.setText("00:00")
         self.seek.setValue(0)
         self.setWindowTitle(Path(path).name + "  —  " + NAME)
-        self.name.setToolTip(path)
         self.started = self.saved = time.monotonic()
         start = self.prefs.resume.get(path, 0) if self.remember and resume else 0
         if not isinstance(start, (float, int)) or not (0 <= start < 1e8):
             start = 0
         try:
             self.p.open(path, start)
+            self.show_controls()
             self.tick_timer.start()
         except RuntimeError as err:
             self.failed(str(err))
@@ -682,7 +685,7 @@ class Window(QMainWindow):
             for i in range(self.items.count()):
                 it = self.items.item(i)
                 if it.data(Qt.UserRole) == self.path:
-                    it.setIcon(icon("play", MINT))
+                    it.setIcon(icon("play", SKY))
                     self.items.setCurrentItem(it)
                 elif it.icon().cacheKey() != icon("file", MUTED).cacheKey():
                     it.setIcon(icon("file", MUTED))
@@ -707,11 +710,9 @@ class Window(QMainWindow):
         self.stack.setCurrentWidget(self.landing)
         self.header.show()
         self.bottom.hide()
-        self.open_btn.hide()
+        self.hide_timer.stop()
         self.toast.hide()
         self.setWindowTitle(NAME)
-        self.name.clear()
-        self.name.setToolTip("")
         self.rebuild_recents()
         self.refresh_list()
         self.sync_buttons()
@@ -732,6 +733,18 @@ class Window(QMainWindow):
         self.screen.update()
         self.sync_buttons()
         self.show_controls()
+
+    def present_frame(self, is_preroll, arrival):
+        frame = self.p.frame(is_preroll)
+        if frame is not None:
+            self.screen.image = frame
+            # Paint each clocked frame immediately. Under sustained overload, let
+            # Qt combine overdue paints so video does not drift behind the audio.
+            interval = 1 / ((self.p.fps or 30) * self.p.rate)
+            if time.monotonic() - arrival > 2 * interval:
+                self.screen.update()
+            else:
+                self.screen.repaint()
 
     def tick(self):
         now = time.monotonic()
@@ -765,10 +778,6 @@ class Window(QMainWindow):
         if not self.p.ready and now - self.started > 25:
             self.failed("Opening timed out. Check the file and installed codecs.")
             return
-        frame = self.p.frame()
-        dirty = frame is not None
-        if dirty:
-            self.screen.image = frame
         if now - self.last_clock > 0.045 and self.p.ready:
             self.last_clock = now
             if not self.total:
@@ -788,19 +797,17 @@ class Window(QMainWindow):
             caption = self.cap.at(self.pos - self.sub_delay / 1000) if self.external and self.cap else ""
             if self.screen.caption != caption:
                 self.screen.caption = caption
-                dirty = True
+                self.screen.update()
             if self.p.playing and now - self.saved > 10:
                 self.checkpoint()
                 self.saved = now
-        if dirty:
-            self.screen.update()
 
     def sync_buttons(self):
         self.go.setIcon(icon("pause" if self.p.playing else "play", DARK))
         self.prev.setEnabled(len(self.queue) > 1)
         self.next.setEnabled(len(self.queue) > 1)
         self.rate_btn.setText(f"{self.p.rate:g}×")
-        self.tick_timer.setInterval(12 if self.p.playing else 55)
+        self.tick_timer.setInterval(25 if self.p.playing else 55)
         self.inhibit(self.p.playing)
         if not self.p.playing:
             self.show_controls()
@@ -950,7 +957,7 @@ class Window(QMainWindow):
         self.external = idx == -1
         self.embedded = idx if idx is not None and idx >= 0 else None
         self.p.subtitles(self.embedded, -self.sub_delay)
-        self.cc.setIcon(icon("cc", MINT if idx is not None else WHITE))
+        self.cc.setIcon(icon("cc", SKY if idx is not None else WHITE))
         self.screen.caption = ""
         self.screen.update()
         if not quiet:
@@ -1142,19 +1149,24 @@ class Window(QMainWindow):
 
     def more(self, point=None):
         m = QMenu(self)
-        action(m, "Open video…\tCtrl+O", self.browse)
-        action(m, "Open folder…\tCtrl+Shift+O", self.folder)
-        action(m, "Add to playlist…\tCtrl+L", lambda: self.browse(True))
+        action(m, "Open video…\tCtrl+O", self.browse).setIcon(icon("file", SKY))
+        action(m, "Open folder…\tCtrl+Shift+O", self.folder).setIcon(icon("open", SKY))
+        m.addMenu(self.recent_menu(m))
         if self.path:
             action(m, "Show in folder", lambda: self.reveal(self.path))
+        m.addSeparator()
+        title = "Hide playlist" if self.side.isVisible() else "Show playlist"
+        action(m, title + "\tP", self.toggle_side).setIcon(icon("list", SKY))
+        action(m, "Add to playlist…\tCtrl+L", lambda: self.browse(True)).setIcon(icon("plus", SKY))
+        if self.path:
             m.addSeparator()
             action(m, "Exit mini player" if self.mini else "Mini player\tCtrl+M", self.toggle_mini)
-            action(m, "Fullscreen\tF", self.full)
+            action(m, "Exit fullscreen\tF" if self.isFullScreen() else "Fullscreen\tF", self.full)
             action(m, "Save frame…\tS", self.snapshot)
             action(m, "Video details\tI", self.details)
             action(m, "Stop and go home\tX", self.stop)
         m.addSeparator()
-        action(m, "Update SNS Player…", self.check_updates)
+        action(m, "Update SNS Player…", self.check_updates).setIcon(icon("update", SKY))
         action(m, "Keyboard shortcuts\tF1", self.help)
         action(
             m,
@@ -1165,7 +1177,7 @@ class Window(QMainWindow):
             ),
         )
         action(m, "Quit\tCtrl+Q", self.close)
-        self.popup(m, self.more_btn, point=point)
+        self.popup(m, self.more_btn if self.path else self.home_menu, above=bool(self.path), point=point)
 
     def reveal(self, path):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(path).parent)))
@@ -1187,10 +1199,16 @@ class Window(QMainWindow):
             size = f"{os.path.getsize(self.path) / 1048576:.1f} MiB"
         except OSError:
             size = "Unavailable"
+        fps = (
+            f"{self.p.fps:.3f}".rstrip("0").rstrip(".") + " fps"
+            if self.p.fps
+            else "Variable or unknown frame rate"
+        )
         lines = [
             self.path,
             "",
-            f"{self.p.width} × {self.p.height}    ·    {self.p.fps:.2f} fps    ·    {stamp(self.total)}    ·    {size}",
+            f"{self.p.width} × {self.p.height}    ·    {fps}    ·    {stamp(self.total)}    ·    {size}",
+            f"View  ·  {self.screen.mode}    ·    Playback speed  {self.p.rate:g}×",
         ]
         for key, tracks in [("Video", v), ("Audio", a), ("Subtitles", t)]:
             lines.extend(["", key] + (tracks[:8] or ["None"]))
@@ -1237,10 +1255,35 @@ class Window(QMainWindow):
             self.showMaximized() if self.return_maximized else self.showNormal()
         else:
             self.return_maximized = self.isMaximized()
-            self.set_side(False)
             self.showFullScreen()
-        self.full_btn.setIcon(icon("unfull" if self.isFullScreen() else "full"))
         self.show_controls()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() != QEvent.WindowStateChange or not hasattr(self, "hide_timer"):
+            return
+        if bool(event.oldState() & Qt.WindowFullScreen) == self.isFullScreen():
+            return
+        # In fullscreen the controls float above the picture. They never resize it.
+        if self.isFullScreen():
+            self.set_side(False)
+            self.shell.layout().removeWidget(self.bottom)
+            self.position_overlay()
+        else:
+            self.shell.layout().addWidget(self.bottom)
+            self.side.setContentsMargins(0, 0, 0, 0)
+        self.last_pointer = QCursor.pos()
+        self.full_btn.setIcon(icon("unfull" if self.isFullScreen() else "full"))
+        self.full_btn.setToolTip(
+            "Exit fullscreen  ·  Esc" if self.isFullScreen() else "Fullscreen  ·  F"
+        )
+        self.full_btn.setAccessibleName(self.full_btn.toolTip())
+        self.show_controls()
+
+    def position_overlay(self):
+        height = self.bottom.sizeHint().height()
+        self.bottom.setGeometry(0, self.shell.height() - height, self.shell.width(), height)
+        self.bottom.raise_()
 
     def toggle_mini(self):
         if not self.path:
@@ -1274,36 +1317,72 @@ class Window(QMainWindow):
             else QApplication.primaryScreen().availableGeometry()
         )
 
+    def eventFilter(self, widget, event):
+        if self.isFullScreen() or self.mini:
+            kind = event.type()
+            if kind == QEvent.ToolTip and self.p.playing:
+                return True
+            if kind == QEvent.MouseMove:
+                # Qt may send a synthetic move as the widget under the cursor changes.
+                pos = event.globalPos()
+                if pos != self.last_pointer:
+                    self.last_pointer = pos
+                    self.show_controls()
+            elif kind in (
+                QEvent.MouseButtonPress,
+                QEvent.MouseButtonRelease,
+                QEvent.Wheel,
+                QEvent.KeyPress,
+            ):
+                self.show_controls()
+        return super().eventFilter(widget, event)
+
     def show_controls(self):
         self.screen.unsetCursor()
-        self.header.setVisible(not self.mini)
+        self.header.setVisible(not self.path and not self.mini)
+        if self.screen.caption and self.bottom.isHidden():
+            self.screen.update()
         self.bottom.setVisible(bool(self.path) and not self.mini)
         if (self.isFullScreen() or self.mini) and self.p.playing:
             self.hide_timer.start()
+        else:
+            self.hide_timer.stop()
 
     def hide_controls(self):
-        if (self.isFullScreen() or self.mini) and self.p.playing and not self.side.isVisible():
-            if (
-                self.header.underMouse()
-                or self.bottom.underMouse()
-                or QApplication.activePopupWidget()
-                or self.seek.isSliderDown()
-            ):
-                self.hide_timer.start()
-            else:
-                self.header.hide()
-                self.bottom.hide()
-                self.screen.setCursor(Qt.BlankCursor)
+        if not (self.isFullScreen() or self.mini) or not self.p.playing:
+            return
+        if (
+            QApplication.activePopupWidget()
+            or QApplication.activeModalWidget()
+            or QApplication.mouseButtons()
+            or self.seek.isSliderDown()
+            or self.volume.isSliderDown()
+        ):
+            self.hide_timer.start()
+            return
+        self.last_pointer = QCursor.pos()
+        if self.side.isVisible():
+            self.set_side(False)
+        self.header.hide()
+        self.bottom.hide()
+        self.toast_timer.stop()
+        self.toast.hide()
+        QToolTip.hideText()
+        self.screen.setCursor(Qt.BlankCursor)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if hasattr(self, "cards"):
             self.side.setFixedWidth(min(318, max(238, round(self.width() * 0.285))))
+            if self.isFullScreen():
+                self.position_overlay()
             self.percent.setVisible(self.width() >= 790)
             self.volume.setFixedWidth(96 if self.width() >= 790 else 64)
             QTimer.singleShot(0, self.layout_titles)
 
     def keyPressEvent(self, e):
+        if self.isFullScreen() and self.bottom.isVisible():
+            self.hide_timer.start()
         key = e.key()
         ctrl = e.modifiers() & Qt.ControlModifier
         shift = e.modifiers() & Qt.ShiftModifier
@@ -1402,9 +1481,11 @@ class Window(QMainWindow):
             super().keyPressEvent(e)
 
     def closeEvent(self, e):
+        self.hide_timer.stop()
         self.tick_timer.stop()
         self.checkpoint()
         self.inhibit(False)
+        self.screen.image = None
         self.p.close()
         e.accept()
 
@@ -1419,17 +1500,17 @@ def create_app():
     a.setStyle("Fusion")
     pal = QPalette()
     for role, color in [
-        (QPalette.Window, "#060606"),
+        (QPalette.Window, "#091321"),
         (QPalette.WindowText, WHITE),
-        (QPalette.Base, "#000000"),
-        (QPalette.AlternateBase, "#121212"),
+        (QPalette.Base, "#050c17"),
+        (QPalette.AlternateBase, "#112238"),
         (QPalette.Text, WHITE),
-        (QPalette.Button, "#1c1c1c"),
+        (QPalette.Button, "#182c45"),
         (QPalette.ButtonText, WHITE),
-        (QPalette.Highlight, "#145544"),
+        (QPalette.Highlight, "#155780"),
         (QPalette.HighlightedText, WHITE),
         (QPalette.PlaceholderText, MUTED),
-        (QPalette.Link, MINT),
+        (QPalette.Link, SKY),
     ]:
         pal.setColor(role, QColor(color))
     a.setPalette(pal)
