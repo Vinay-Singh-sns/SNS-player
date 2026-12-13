@@ -1,2 +1,8 @@
 #!/bin/sh
+# Migration bundle for 1.x clients that only accept the all.deb asset.
+set -eu
+binary="/usr/lib/sns-player/$(dpkg --print-architecture)/sns-player"
+if [ -x "$binary" ]; then
+    exec "$binary" "$@"
+fi
 exec /usr/bin/python3 -EsB /usr/share/sns-player/main.py "$@"
