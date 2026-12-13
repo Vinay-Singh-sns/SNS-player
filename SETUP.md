@@ -1,62 +1,67 @@
-# SNS Player ke online updates
+# Publishing SNS Player
 
-Yeh setup sirf repository owner ke liye hai. App use ya share karne ke liye sirf installer chahiye.
+This guide is for maintainers of [Vinay-Singh-sns/SNS-player](https://github.com/Vinay-Singh-sns/SNS-player). Users only need the Ubuntu installer. Installing the app or extracting the archive does not change GitHub.
 
-## Ek baar GitHub par setup karein
+Write all repository documentation, comments, commit messages, release notes and interface text in English.
 
-Update button ka source [Vinay-Singh-sns/SNS-player](https://github.com/Vinay-Singh-sns/SNS-player) hai. App public stable GitHub Releases ko padhta hai. Is ZIP ko extract karne ya installer install karne se GitHub par kuch publish nahi hota.
+## Publish from the release archive
 
-1. ZIP extract karke us folder mein **Open in Terminal** karein jahan `enable-updates.sh` hai.
-2. Git aur GitHub CLI install karein. Browser mein GitHub login complete karein. Agar pehle se authenticated hain aur workflow write access hai to login skip kar sakte hain.
+1. Extract the ZIP to a fresh directory. Open a terminal there. Install Git and the GitHub CLI and sign in with an account that can update the repository and its workflow.
 
-```bash
-sudo apt update
-sudo apt install git gh
-gh auth login --hostname github.com --web --git-protocol https --scopes workflow
-```
+   ```bash
+   sudo apt update
+   sudo apt install git gh
+   gh auth login --hostname github.com --web --git-protocol https --scopes workflow
+   ```
 
-3. Neeche ka command **bina sudo** chalayein.
+2. Run the included helper as your regular user.
 
-```bash
-bash enable-updates.sh
-```
+   ```bash
+   bash enable-updates.sh
+   ```
 
-4. Script repository ka checkout `github-source` mein banayegi aur source files ki list dikhayegi. Sirf tab `PUBLISH` type karein jab listed source, GPL license aur workflow ko public repository mein push karna hai. Khaali Enter se cancel hoga. Script aapke videos, settings, local installers ya login token ko commit nahi karti. Agar repository mein kisi app file ka alag version pehle se hai, script push se pehle rukegi. Aise mein changes ko manually merge karein.
-5. [Actions](https://github.com/Vinay-Singh-sns/SNS-player/actions) mein **SNS Player release** ka result dekhein. Tests pass hone par [Releases](https://github.com/Vinay-Singh-sns/SNS-player/releases) par naya installer aur SHA256SUMS dikhne chahiye. Workflow ko repository mein run karne ki permission aur releases ke liye contents write access chahiye. Pehli normal run v1.1.1 banayegi. Version ka aakhri number workflow ke run number se aata hai.
-6. Ab installed SNS Player mein **Update** dabayein. Naya version mila to **Install and restart** aur Ubuntu ki authorization ke baad app restart hoga.
+3. The helper clones the public repository into `github-source/`. It can populate a new repository or upgrade unchanged 1.1.0 or 1.2.0 files, including README.md and SETUP.md. It compares each existing file with the new file and the recorded checksums of previous releases. If a file contains other edits, the helper stops before copying the release. Review and merge those edits manually in the clone.
+4. Review the staged file list. From a second terminal in the extracted directory you can run `git -C github-source diff --cached` to inspect each change. Press **Enter** to cancel or type **PUBLISH** to commit the files and push to the default branch. The helper excludes local installers, archives, videos, settings and credentials. It leaves the repository’s visibility unchanged.
+5. Check [Actions](https://github.com/Vinay-Singh-sns/SNS-player/actions) for **SNS Player release**. After a successful build and test run, check [Releases](https://github.com/Vinay-Singh-sns/SNS-player/releases) for the installer and SHA256SUMS. The updater checks public stable releases only.
 
-## Aage ke changes
+A cancelled run leaves the staged checkout in place for review. Work in that checkout or extract a fresh copy before running the helper again.
 
-Future edits `github-source/app/` mein karein. Har baar poora setup repeat nahi karna hai. Changes dekhkar sirf intended files commit karein. Agar repository protected hai to pull request se merge karein.
+## Use an existing checkout
 
-```bash
-cd github-source
-git status
-git diff
-git add app/main.py
-git commit -m "Update playback controls"
-git push
-```
-
-Yeh example main.py ke liye hai. Apne actual edits ke files choose karein. Default branch par app, data, build.sh ya release workflow ke change se Ubuntu 24.04 build aur tests chalenge. Workflow ko manually bhi **Actions → SNS Player release → Run workflow** se chala sakte hain. Naye build ke baad log apne app ke Update button se upgrade kar sakte hain. Unke computers par background mein update install nahi hota.
-
-## Manual setup ya existing checkout
-
-Agar aapke paas pehle se working copy hai, ZIP se app, data, tests, build.sh, README.md, LICENSE aur **.github/workflows/release.yml** ko repository root mein merge karein. Files app mein Ctrl+H se hidden .github folder dikhega. ZIP ko sirf ek archive ki tarah upload karne se workflow nahi chalega. Review karke changes default branch mein push/merge karein. Agar login mein workflow permission missing ho, GitHub CLI ke `gh auth refresh -h github.com -s workflow` se permission lein aur pending push retry karein.
-
-## Release ko manually banana
-
-Local build ke liye example command use karein. Version number ko latest published version se bada rakhein.
+Create a branch and merge the files from `app/`, `data/`, `tests/`, `build.sh`, `README.md`, `SETUP.md`, `LICENSE` and `.github/workflows/release.yml` into the repository root. Use **Ctrl+H** to see the hidden workflow directory in Files. Preserve unrelated edits and check the diff before committing.
 
 ```bash
-SNS_VERSION=1.1.2 sh build.sh
+git switch -c player-1.3
+# Merge the release files into this checkout before building.
+sh build.sh
+/usr/bin/python3 tests/test_player.py
+/usr/bin/python3 tests/test_update.py
+git add app data tests build.sh README.md SETUP.md LICENSE .github/workflows/release.yml
+git diff --cached --stat
+git diff --cached
+git commit -m "Install verified online updates directly from the player"
+git push -u origin player-1.3
 ```
 
-GitHub par stable release ka tag `v1.1.2` aur attached files `dist/sns-player_1.1.2_all.deb` aur `dist/SHA256SUMS` honi chahiye. Draft ya prerelease select na karein. Installer ka version tag se match karna zaroori hai. Agar pehle manual release bana chuke hain to automated workflow mein version series ko usse aage rakhein.
+Open a pull request and merge the reviewed changes into the default branch. The workflow runs for changes to the app, packaging data, build script or workflow. For a manual run, choose **Actions → SNS Player release → Run workflow** on the default branch.
 
-## Agar update na mile
+## Release numbering and verification
 
-- **No public release** ka matlab release abhi publish nahi hui, repository private hai ya URL badla hai. Script repository ko public nahi banati.
-- **Checksum mismatch** aaye to download ko install na karein. Published assets aur build ko check karein.
-- GitHub access na ho to **Update → Open .deb** se apne trusted source ka naya version choose karein. Local mode publisher authenticate nahi karta.
-- App install karne ke liye Ubuntu admin authorization maangta hai. Password app ko nahi diya jaata. Online update ke liye GitHub account sirf publisher ko chahiye.
+The local build uses the version in `data/control`. GitHub Actions uses `1.3.<run number>`. The complete version is written to the installed app, package metadata, installer name and release tag. The workflow builds on Ubuntu 24.04 and tests the packaged app before publishing. GitHub Actions must have permission to create releases.
+
+For a manual build, choose a version above the latest published release. For example, if the latest version is 1.3.6, build 1.3.7 with the following commands.
+
+```bash
+SNS_VERSION=1.3.7 sh build.sh
+(cd dist && sha256sum -c SHA256SUMS)
+dpkg-deb --field dist/sns-player_1.3.7_all.deb Package Version Architecture
+```
+
+Publish both `dist/sns-player_1.3.7_all.deb` and `dist/SHA256SUMS` on the stable tag `v1.3.7`. Keep future automated version numbers higher than any manual release. In the installed player, **⋯ → Update SNS Player** checks for a newer release and starts installation after verification. Ubuntu may request administrator approval. Clients on the 1.1 and 1.2 series also ask for **Install and restart** on their first upgrade.
+
+## Troubleshooting
+
+- If GitHub rejects a workflow change, review account access and run `gh auth refresh -h github.com -s workflow` when the workflow scope is missing.
+- If the player cannot find a release, check the repository visibility, release status, version and filenames. The repository path in `app/updater.py` must match the publishing repository.
+- If verification fails, check the uploaded checksum against the installer produced by the same build. Do not install a package with a mismatched checksum.
+- To upgrade offline, choose **Open .deb** in the update dialog and select a newer trusted installer. Ubuntu handles administrator authorization.

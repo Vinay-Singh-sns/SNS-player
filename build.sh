@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 out="${1:-$PWD/dist}"
 version="${SNS_VERSION:-$(sed -n 's/^Version: //p' data/control)}"
 if ! printf '%s\n' "$version" | grep -Eq '^(0|[1-9][0-9]{0,8})[.](0|[1-9][0-9]{0,8})[.](0|[1-9][0-9]{0,8})$' || [ "$(printf '%s' "$version" | wc -l)" != 0 ]; then
-    echo 'Expected a version like 1.1.0' >&2
+    echo 'Expected a version like 1.3.0' >&2
     exit 2
 fi
 mkdir -p "$out"
@@ -24,7 +24,7 @@ install -m644 data/control "$stage/DEBIAN/control"
 sed -i "s/^Version: .*/Version: $version/" "$stage/DEBIAN/control"
 sed -i "s/^VERSION = .*/VERSION = \"$version\"/" "$app/main.py"
 sed -i "1s/.*/SNS Player $version/" "$docs/copyright"
-sed -i "1s/.*/# SNS Player $version/;s/sns-player_1[.]1[.]0_all[.]deb/sns-player_${version}_all.deb/g" "$docs/README.md"
+sed -i "1s/.*/# SNS Player $version/;s/sns-player_[0-9][0-9]*[.][0-9][0-9]*[.][0-9][0-9]*_all[.]deb/sns-player_${version}_all.deb/g" "$docs/README.md"
 printf 'Installed-Size: %s\n' "$(du -sk "$stage/usr" | cut -f1)" >> "$stage/DEBIAN/control"
 if command -v desktop-file-validate >/dev/null; then
     desktop-file-validate "$stage/usr/share/applications/sns-player.desktop"
