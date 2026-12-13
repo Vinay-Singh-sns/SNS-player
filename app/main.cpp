@@ -14,12 +14,71 @@ class Player final : public QWidget {
     Engine e;
     Preferences prefs;
     QWidget *video = nullptr;
+    QFrame *titleBar = new QFrame(this);
+    QLabel *caption = label("");
+    QPushButton *maximizeButton = nullptr;
+    QPoint firstPress, lastPointer;
+    static constexpr int titleHeight = 34;
+    int headerHeight() const { return isFullScreen() ? 0 : titleHeight; }
+    void toggleMaximized() {
+        if (isMaximized())
+            showNormal();
+        else
+            showMaximized();
+    }
+    void buildTitleBar() {
+        titleBar->setObjectName("windowHeader");
+        titleBar->setStyleSheet("QFrame#windowHeader { background: black; border: none; }"
+                                "QFrame#windowHeader QLabel { color: #dedede; font-size: 13px; }"
+                                "QFrame#windowHeader QPushButton { border-radius: 6px; }"
+                                "QPushButton#closeWindow:hover { background: #bb3636; }");
+        auto logo = label("");
+        logo->setPixmap(windowIcon().pixmap(20, 20));
+        logo->setAttribute(Qt::WA_TransparentForMouseEvents);
+        auto layout = row(1);
+        layout->setContentsMargins(10, 2, 5, 2);
+        titleBar->setLayout(layout);
+        layout->addWidget(logo);
+        layout->addStretch();
+        auto small = button("minimize", "Minimize", [this] { showMinimized(); });
+        maximizeButton = button("maximize", "Maximize", [this] { toggleMaximized(); });
+        auto quit = button("close", "Close window", [this] { close(); }, "", "closeWindow");
+        for (auto b : {small, maximizeButton, quit}) {
+            b->setFixedSize(35, 28);
+            b->setIconSize({17, 17});
+            layout->addWidget(b);
+        }
+        caption->setParent(titleBar);
+        caption->setAlignment(Qt::AlignCenter);
+        caption->setAttribute(Qt::WA_TransparentForMouseEvents);
+        connect(this, &QWidget::windowTitleChanged, this, [this] { updateTitle(); });
+        updateTitle();
+    }
+    void updateTitle() {
+        caption->setGeometry(116, 0, qMax(0, width() - 232), titleHeight);
+        caption->setText(
+            caption->fontMetrics().elidedText(windowTitle(), Qt::ElideMiddle, caption->width()));
+        maximizeButton->setIcon(glyph(isMaximized() ? "restore" : "maximize"));
+        QString text = isMaximized() ? "Restore" : "Maximize";
+        maximizeButton->setToolTip(text);
+        maximizeButton->setAccessibleName(text);
+    }
+    void changeEvent(QEvent *ev) override {
+        QWidget::changeEvent(ev);
+        if (ev->type() == QEvent::WindowStateChange && maximizeButton && video) {
+            arrange();
+            if (full) {
+                full->setIcon(glyph(isFullScreen() ? "unfull" : "full"));
+                full->setToolTip(isFullScreen() ? "Exit fullscreen  ·  F" : "Fullscreen  ·  F");
+            }
+        }
+    }
     Landscape *home = new Landscape(this);
     Glass *welcome = new Glass(home), *bar = new Glass(this), *side = new Glass(this), *sheet = nullptr,
           *toast = new Glass(this);
     QLabel *note = label(""), *time = label("00:00"), *duration = label("00:00"), *count = label(""),
            *percent = label("");
-    QPushButton *play, *sound, *list, *full, *speed, *cc, *shuffle, *loop;
+    QPushButton *play, *sound, *list, *full = nullptr, *speed, *cc, *shuffle, *loop;
     QLineEdit *filter = new QLineEdit;
     QListWidget *items = new QListWidget;
     Scrub *seek = new Scrub(100000, "Position"), *volume = new Scrub(100, "Volume");
@@ -36,6 +95,8 @@ class Player final : public QWidget {
     bool centered = false;
     QPoint anchor;
     Player() {
+        setWindowFlag(Qt::FramelessWindowHint);
+        setAutoFillBackground(true);
         setWindowTitle("SNS Player");
         setMinimumSize(670, 396);
         resize(1080, 660);
@@ -50,7 +111,7 @@ class Player final : public QWidget {
             QList<QRect> areas;
             for (auto pane : {bar, side, sheet, toast})
                 if (pane && pane->isVisible())
-                    areas << pane->geometry();
+                    areas << pane->geometry().translated(-video->pos());
             return areas;
         };
         if (useOpenGL())
@@ -61,18 +122,25 @@ class Player final : public QWidget {
         video->lower();
         buildBar();
         buildList();
+        buildTitleBar();
         buildHome();
         auto messageLayout = new QVBoxLayout(toast);
         messageLayout->setContentsMargins(18, 10, 18, 10);
         messageLayout->addWidget(note);
         idle.setSingleShot(true);
+        idle.setTimerType(Qt::PreciseTimer);
+        click.setTimerType(Qt::PreciseTimer);
         click.setSingleShot(true);
         fade.setSingleShot(true);
         dragSeek.setSingleShot(true);
         connect(&idle, &QTimer::timeout, this, [this] {
-            if (!loaded || paused || sheet || side->isVisible() || QApplication::activeModalWidget() ||
-                QApplication::mouseButtons() || volume->isSliderDown() || seek->isSliderDown())
+            if (!loaded || (paused && !isFullScreen()) || sheet || side->isVisible())
                 return;
+            if (QApplication::activeModalWidget() || volume->isSliderDown() || seek->isSliderDown()) {
+                idle.start(1000);
+                return;
+            }
+            lastPointer = QCursor::pos();
             bar->hide();
             subtitleMargin(false);
             toast->hide();
@@ -107,7 +175,7 @@ class Player final : public QWidget {
         if (!e.ctx) {
             delete video;
             video = new RasterVideo(e, this);
-            video->setGeometry(rect());
+            arrange();
             video->lower();
             video->show();
             video->setMouseTracking(true);
@@ -348,10 +416,15 @@ class Player final : public QWidget {
         video->update();
     }
     void arrange() {
-        video->setGeometry(rect());
-        home->setGeometry(rect());
+        const int top = headerHeight();
+        titleBar->setVisible(top != 0);
+        titleBar->setGeometry(0, 0, width(), top);
+        updateTitle();
+        const QRect content = rect().adjusted(0, top, 0, 0);
+        video->setGeometry(content);
+        home->setGeometry(content);
         int h = welcome->sizeHint().height();
-        welcome->setGeometry(qMax(14, width() / 10), (height() - h) / 2, 458, h);
+        welcome->setGeometry(qMax(14, width() / 10), (home->height() - h) / 2, 458, h);
         bool compact = width() < 820;
         volume->setFixedWidth(compact ? 58 : 96);
         percent->setVisible(!compact);
@@ -359,11 +432,11 @@ class Player final : public QWidget {
         int margin = compact ? 7 : 16, w = qMin(1240, width() - margin * 2);
         bar->setGeometry((width() - w) / 2, height() - margin - 94, w, 94);
         int sw = qBound(300, width() / 4, 380);
-        side->setGeometry(width() - margin - sw, margin, sw, bar->y() - margin - 10);
+        side->setGeometry(width() - margin - sw, top + margin, sw, bar->y() - top - margin - 10);
         if (sheet)
             place();
         toast->adjustSize();
-        toast->move((width() - toast->width()) / 2, 22);
+        toast->move((width() - toast->width()) / 2, headerHeight() + 22);
     }
     void resizeEvent(QResizeEvent *) override {
         arrange();
@@ -389,7 +462,7 @@ class Player final : public QWidget {
     void notify(QString what) {
         note->setText(fontMetrics().elidedText(what, Qt::ElideRight, width() - 80));
         toast->adjustSize();
-        toast->move((width() - toast->width()) / 2, 22);
+        toast->move((width() - toast->width()) / 2, headerHeight() + 22);
         toast->show();
         toast->raise();
         fade.start(1800);
@@ -726,18 +799,20 @@ class Player final : public QWidget {
     void place() {
         if (!sheet)
             return;
+        const int top = file.isEmpty() ? 0 : headerHeight();
+        const int base = sheet->parentWidget()->height();
         int w = qMin(width() - 24, panelWidth),
-            bottom = file.isEmpty() || mini ? height() - 16 : bar->y() - 10;
-        int maxH = (centered ? height() - 12 : bottom) - 12;
+            bottom = file.isEmpty() || mini ? base - 16 : bar->y() - 10;
+        int maxH = (centered ? base - 12 : bottom) - top - 12;
         int h = qMin(maxH, body->sizeHint().height() + 67);
         int x = centered ? (width() - w) / 2
                          : (file.isEmpty() || mini ? width() - w - 16 : bar->geometry().right() + 1 - w),
-            y = centered ? (height() - h) / 2 : bottom - h;
+            y = centered ? (base + top - h) / 2 : bottom - h;
         if (side->isVisible() && !centered && side->x() > w + 22)
             x = side->x() - w - 10;
         if (!anchor.isNull()) {
             x = qBound(10, anchor.x(), width() - 10 - w);
-            y = qBound(10, anchor.y(), height() - 10 - h);
+            y = qBound(top + 10, anchor.y(), base - 10 - h);
         }
         if (file.isEmpty() && !centered && anchor.isNull())
             y = 16;
@@ -1070,8 +1145,16 @@ class Player final : public QWidget {
             job->fail("Could not read installer.");
     }
     void fullscreen() {
-        if (file.isEmpty())
+        click.stop();
+        if (file.isEmpty() || (updater && updater->installing()))
             return;
+        if (sheet)
+            dismiss();
+        toast->hide();
+        if (side->isVisible())
+            toggleList();
+        setFocus();
+        lastPointer = QCursor::pos();
         if (mini)
             miniMode();
         if (isFullScreen()) {
@@ -1081,11 +1164,9 @@ class Player final : public QWidget {
                 showNormal();
         } else {
             wasMax = isMaximized();
-            if (side->isVisible())
-                toggleList();
             showFullScreen();
         }
-        full->setIcon(glyph(isFullScreen() ? "unfull" : "full"));
+        arrange();
         showBar();
     }
     void miniMode() {
@@ -1116,9 +1197,43 @@ class Player final : public QWidget {
         auto w = qobject_cast<QWidget *>(obj);
         if (!w || w->window() != this)
             return false;
-        if (ev->type() == QEvent::MouseMove || ev->type() == QEvent::HoverMove ||
-            ev->type() == QEvent::MouseButtonRelease)
+        // Changes in overlay visibility generate synthetic hover events.
+        // Only actual pointer movement should wake the hidden controls.
+        if (ev->type() == QEvent::MouseMove) {
+            auto global = static_cast<QMouseEvent *>(ev)->globalPos();
+            if (global != lastPointer) {
+                lastPointer = global;
+                showBar();
+            }
+        } else if (ev->type() == QEvent::MouseButtonRelease) {
             showBar();
+        }
+        if (ev->type() == QEvent::MouseButtonPress && !isFullScreen() && !isMaximized() &&
+            windowHandle()) {
+            auto m = static_cast<QMouseEvent *>(ev);
+            auto pt = mapFromGlobal(m->globalPos());
+            Qt::Edges edges;
+            if (pt.x() < 5)
+                edges |= Qt::LeftEdge;
+            if (pt.x() >= width() - 5)
+                edges |= Qt::RightEdge;
+            if (pt.y() < 5)
+                edges |= Qt::TopEdge;
+            if (pt.y() >= height() - 5)
+                edges |= Qt::BottomEdge;
+            if (edges && m->button() == Qt::LeftButton && windowHandle()->startSystemResize(edges))
+                return true;
+        }
+        if (w == titleBar &&
+            (ev->type() == QEvent::MouseButtonPress || ev->type() == QEvent::MouseButtonDblClick)) {
+            if (static_cast<QMouseEvent *>(ev)->button() == Qt::LeftButton) {
+                if (ev->type() == QEvent::MouseButtonDblClick)
+                    toggleMaximized();
+                else if (windowHandle())
+                    windowHandle()->startSystemMove();
+                return true;
+            }
+        }
         if (updater && updater->installing() && ev->type() == QEvent::MouseButtonPress)
             return true;
         if (ev->type() == QEvent::MouseButtonPress && sheet && w != sheet && !sheet->isAncestorOf(w)) {
@@ -1128,18 +1243,26 @@ class Player final : public QWidget {
             if (w == video || w == home)
                 return true;
         }
-        if (w == video) {
-            if (ev->type() == QEvent::MouseButtonPress) {
+        if (w == video || (w == this && !file.isEmpty())) {
+            if (ev->type() == QEvent::MouseButtonPress || ev->type() == QEvent::MouseButtonDblClick) {
                 auto m = static_cast<QMouseEvent *>(ev);
-                if (m->button() == Qt::LeftButton)
-                    click.start(220);
-                if (m->button() == Qt::RightButton)
-                    more(m->pos());
-                return true;
-            }
-            if (ev->type() == QEvent::MouseButtonDblClick) {
-                click.stop();
-                fullscreen();
+                QPoint point = mapFromGlobal(m->globalPos());
+                if (w == this && childAt(point) != video)
+                    return false;
+                if (m->button() == Qt::LeftButton) {
+                    // Some backends deliver two presses instead of a double-click.
+                    bool pair = click.isActive() && (m->globalPos() - firstPress).manhattanLength() <=
+                                                        QApplication::startDragDistance();
+                    if (ev->type() == QEvent::MouseButtonDblClick || pair)
+                        fullscreen();
+                    else {
+                        firstPress = m->globalPos();
+                        click.start(QApplication::doubleClickInterval() + 20);
+                    }
+                } else if (m->button() == Qt::RightButton) {
+                    click.stop();
+                    more(point);
+                }
                 return true;
             }
             if (ev->type() == QEvent::Wheel) {
