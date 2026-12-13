@@ -159,6 +159,11 @@ class Playback(unittest.TestCase):
         w = self.w
         waitfor(lambda: w.items.count() == 3)
         self.assertEqual([Path(x).name for x in w.queue], ["Clip 2.webm", "Clip 3.mkv", "Clip 11.MP4"])
+        self.assertTrue(w.side.isHidden())
+        self.assertTrue(w.isMaximized())
+        w.playlist_btn.click()
+        QTest.qWait(35)
+        self.assertTrue(w.playlist_btn.isChecked())
         self.assertTrue(w.side.isVisible())
         self.assertEqual(w.path, str(chosen))
         self.assertEqual(w.items.currentRow(), 1)
@@ -270,6 +275,11 @@ class Playback(unittest.TestCase):
     def test_playlist_and_end(self):
         w = self.w
         self.open(webm, mp4)
+        self.assertTrue(w.side.isHidden())
+        self.assertTrue(w.isMaximized())
+        w.playlist_btn.click()
+        QTest.qWait(35)
+        self.assertTrue(w.playlist_btn.isChecked())
         self.assertTrue(w.side.isVisible())
         self.assertEqual(w.items.count(), 2)
         w.search.setText("10")
@@ -328,6 +338,11 @@ class Playback(unittest.TestCase):
         w = self.w
         self.assertIn(mp4.name, w.windowTitle())
         self.assertTrue(w.header.isHidden())
+        self.assertTrue(w.side.isHidden())
+        self.assertTrue(w.isMaximized())
+        w.playlist_btn.click()
+        QTest.qWait(35)
+        self.assertTrue(w.playlist_btn.isChecked())
         self.assertTrue(w.side.isVisible())
         QTest.mouseClick(w.full_btn, Qt.LeftButton)
         QTest.qWait(100)
@@ -518,6 +533,12 @@ class Playback(unittest.TestCase):
         (folder / "Clip 02.webm").symlink_to(webm)
         self.open(folder)
         self.assertEqual(len(self.w.queue), 2)
+        self.assertTrue(self.w.isMaximized())
+        self.assertTrue(self.w.side.isHidden())
+        self.w.playlist_btn.click()
+        self.assertTrue(self.w.side.isVisible())
+        self.w.playlist_btn.click()
+        self.assertTrue(self.w.side.isHidden())
         self.key(Qt.Key_Right, Qt.ShiftModifier)
         waitfor(lambda: self.w.p.ready and self.w.path.endswith("02.webm"))
 
