@@ -1,6 +1,9 @@
 name: SNS Player release
 on:
+  pull_request:
+    branches: [main]
   push:
+    branches: [main]
     paths:
       - 'app/**'
       - 'data/**'
@@ -12,38 +15,104 @@ permissions:
 concurrency:
   group: sns-player-release-${{ github.ref }}
   cancel-in-progress: false
+env:
+  SNS_VERSION: 2.0.${{ github.run_number }}
 jobs:
-  ubuntu:
-    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    runs-on: ubuntu-24.04
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
-    permissions:
-      contents: write
-    env:
-      SNS_VERSION: 1.3.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Build Ubuntu installer
-        run: |
-          sh build.sh
-          cd dist
-          sha256sum -c SHA256SUMS
-      - name: Install and test packaged player
-        env:
-          SNS_APP: /usr/share/sns-player
+      - name: Install build and test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg desktop-file-utils "./dist/sns-player_${SNS_VERSION}_all.deb"
+          sudo apt-get install -y --no-install-recommends g++ pkg-config qtbase5-dev libqt5svg5 libmpv-dev ffmpeg desktop-file-utils xvfb xauth libgl1-mesa-dri
+      - name: Build native player
+        run: |
+          test "$(dpkg --print-architecture)" = "${{ matrix.arch }}"
+          SNS_TESTS=1 sh build.sh
+          (cd dist && sha256sum -c SHA256SUMS)
+      - name: Install and exercise native package
+        run: |
+          pkg="./dist/sns-player_${SNS_VERSION}_${{ matrix.arch }}.deb"
+          sudo apt-get install -y "$pkg"
           desktop-file-validate /usr/share/applications/sns-player.desktop
           test "$(sns-player --version)" = "SNS Player $SNS_VERSION"
-          /usr/bin/python3 tests/test_player.py
-          /usr/bin/python3 tests/test_update.py
-      - name: Publish only after tests pass
+          mkdir clips
+          ffmpeg -v error -f lavfi -i testsrc2=size=640x360:rate=30 -f lavfi -i sine=frequency=440 -t 14 -c:v libx264 -preset ultrafast -c:a aac clips/01.mp4
+          cp clips/01.mp4 clips/02.mp4
+          QT_QPA_PLATFORM=offscreen timeout 60 dist/native-tests clips/01.mp4 "$pkg"
+      - name: Exercise OpenGL presentation with Mesa
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          SNS_REQUIRE_GL: '1'
+        run: xvfb-run -a -s "-screen 0 1280x720x24" timeout 75 dist/native-tests clips/01.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.arch }}
+          path: dist/*.deb
+          if-no-files-found: error
+  bundle:
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+      - name: Verify the upgrade path from SNS Player 1.x
+        run: |
+          SNS_BUNDLE=1 sh build.sh
+          (cd dist && sha256sum -c SHA256SUMS)
+          sudo apt-get update
+          sudo apt-get install -y "./dist/sns-player_${SNS_VERSION}_all.deb"
+          test "$(sns-player --version)" = "SNS Player $SNS_VERSION"
+          test -x /usr/lib/sns-player/arm64/sns-player
+          test -x /usr/lib/sns-player/amd64/sns-player
+          PYTHONPATH=/usr/share/sns-player /usr/bin/python3 - <<'PY'
+          from updater import validate
+          from pathlib import Path
+          from os import environ
+          import hashlib
+          version = environ["SNS_VERSION"]
+          data = Path(f"dist/sns-player_{version}_all.deb").read_bytes()
+          assert validate(data, "1.3.9", "fixture", version, hashlib.sha256(data).hexdigest()).online
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-release
+          path: dist/
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    needs: bundle
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-release
+          path: dist
+      - name: Publish tested installers and checksums
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v$SNS_VERSION" "dist/sns-player_${SNS_VERSION}_all.deb" dist/SHA256SUMS \
-            --target "$GITHUB_SHA" --latest --title "SNS Player $SNS_VERSION" \
-            --notes "Ubuntu 24.04. Choose Update SNS Player to download, verify and install a newer release. Approve the Ubuntu prompt if requested. Older players also ask for Install and restart."
+          (cd dist && sha256sum -c SHA256SUMS)
+          gh release create "v$SNS_VERSION" dist/*.deb dist/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "SNS Player $SNS_VERSION" \
+            --notes "Native C++ playback for Ubuntu 24.04 on AMD64 and ARM64 with libmpv, automatic hardware decoder selection, OpenGL rendering and a software fallback. The playlist, menus, settings and controls now use frosted grey glass. Press I for decoder and dropped-frame information. Existing users can choose Update SNS Player. The all.deb asset supports migration from 1.x."
