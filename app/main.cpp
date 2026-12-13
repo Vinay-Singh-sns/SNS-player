@@ -53,12 +53,8 @@ class Player final : public QWidget {
                     areas << pane->geometry();
             return areas;
         };
-        if (QGuiApplication::platformName() != "offscreen" &&
-            !qEnvironmentVariableIsSet("SNS_SOFTWARE")) {
-            QOpenGLContext test;
-            if (test.create() && test.format().majorVersion() >= 3)
-                video = new GLVideo(e, this);
-        }
+        if (useOpenGL())
+            video = new GLVideo(e, this);
         if (!video)
             video = new RasterVideo(e, this);
         video->setMouseTracking(true);
@@ -369,7 +365,11 @@ class Player final : public QWidget {
         toast->adjustSize();
         toast->move((width() - toast->width()) / 2, 22);
     }
-    void resizeEvent(QResizeEvent *) override { arrange(); }
+    void resizeEvent(QResizeEvent *) override {
+        arrange();
+        if (loaded && bar->isVisible())
+            subtitleMargin(true);
+    }
     void subtitleMargin(bool showing) {
         if (loaded)
             e.set("sub-margin-y",
@@ -475,6 +475,8 @@ class Player final : public QWidget {
         work->setFuture(QtConcurrent::run([=] { return scan(paths, neighbors); }));
     }
     void load(QString path, QString sub = "", bool resume = true) {
+        if (updater && updater->installing())
+            return;
         if (!QFileInfo(path).isFile()) {
             notify("File unavailable");
             return;
@@ -568,7 +570,7 @@ class Player final : public QWidget {
         while (auto ev = mpv_wait_event(e.mp, 0)) {
             if (ev->event_id == MPV_EVENT_NONE)
                 break;
-            if (ev->event_id == MPV_EVENT_FILE_LOADED && e.get("path") == file) {
+            if (ev->event_id == MPV_EVENT_FILE_LOADED && !file.isEmpty() && e.get("path") == file) {
                 loaded = true;
                 subtitleMargin(bar->isVisible());
                 length = e.num("duration");
@@ -728,8 +730,11 @@ class Player final : public QWidget {
             bottom = file.isEmpty() || mini ? height() - 16 : bar->y() - 10;
         int maxH = (centered ? height() - 12 : bottom) - 12;
         int h = qMin(maxH, body->sizeHint().height() + 67);
-        int x = centered ? (width() - w) / 2 : width() - w - 16,
+        int x = centered ? (width() - w) / 2
+                         : (file.isEmpty() || mini ? width() - w - 16 : bar->geometry().right() + 1 - w),
             y = centered ? (height() - h) / 2 : bottom - h;
+        if (side->isVisible() && !centered && side->x() > w + 22)
+            x = side->x() - w - 10;
         if (!anchor.isNull()) {
             x = qBound(10, anchor.x(), width() - 10 - w);
             y = qBound(10, anchor.y(), height() - 10 - h);
@@ -1114,6 +1119,8 @@ class Player final : public QWidget {
         if (ev->type() == QEvent::MouseMove || ev->type() == QEvent::HoverMove ||
             ev->type() == QEvent::MouseButtonRelease)
             showBar();
+        if (updater && updater->installing() && ev->type() == QEvent::MouseButtonPress)
+            return true;
         if (ev->type() == QEvent::MouseButtonPress && sheet && w != sheet && !sheet->isAncestorOf(w)) {
             if (updater && updater->installing())
                 return true;

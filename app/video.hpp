@@ -136,6 +136,31 @@ struct Engine : QObject {
     }
 };
 
+// Emulated GL can be much slower than libmpv's native software scaler.
+// Probe once with a surface matching the desktop driver. CI can explicitly
+// request Mesa GL to exercise the same framebuffer code as a physical GPU.
+inline bool useOpenGL() {
+    if (QGuiApplication::platformName() == "offscreen" || qEnvironmentVariableIsSet("SNS_SOFTWARE"))
+        return false;
+    QOpenGLContext probe;
+    if (!probe.create() || probe.format().majorVersion() < 3)
+        return false;
+    QOffscreenSurface surface;
+    surface.setFormat(probe.format());
+    surface.create();
+    if (!surface.isValid() || !probe.makeCurrent(&surface))
+        return false;
+    auto id = probe.functions()->glGetString(GL_RENDERER);
+    QByteArray renderer = QByteArray(reinterpret_cast<const char *>(id)).toLower();
+    probe.doneCurrent();
+    if (qEnvironmentVariableIsSet("SNS_REQUIRE_GL"))
+        return true;
+    for (auto token : {"llvmpipe", "softpipe", "swrast", "swiftshader", "software rasterizer"})
+        if (renderer.contains(token))
+            return false;
+    return !renderer.isEmpty();
+}
+
 class GLVideo final : public QOpenGLWidget {
     Engine &e;
     std::unique_ptr<QOpenGLFramebufferObject> small, tiny;
@@ -221,34 +246,43 @@ class GLVideo final : public QOpenGLWidget {
 class RasterVideo final : public QWidget {
     Engine &e;
     QImage frame;
+    bool dirty = true;
 
   public:
     RasterVideo(Engine &engine, QWidget *parent) : QWidget(parent), e(engine) {
         setAttribute(Qt::WA_OpaquePaintEvent);
         e.set("hwdec", "no");
-        if (!e.init(false, [this] { update(); }))
+        if (!e.init(false, [this] {
+                dirty = true;
+                update();
+            }))
             qFatal("Cannot initialize software rendering");
     }
     ~RasterVideo() override { e.release(); }
     void paintEvent(QPaintEvent *) override {
         auto d = devicePixelRatioF();
         auto sz = size() * d;
-        if (frame.size() != sz)
+        if (frame.size() != sz) {
             frame = QImage(sz, QImage::Format_RGB32);
+            dirty = true;
+        }
         if (frame.isNull())
             return;
-        int wh[] = {sz.width(), sz.height()}, wait = 0;
-        size_t stride = frame.bytesPerLine();
-        char fmt[] = "bgr0";
-        mpv_render_param params[] = {{MPV_RENDER_PARAM_SW_SIZE, wh},
-                                     {MPV_RENDER_PARAM_SW_FORMAT, fmt},
-                                     {MPV_RENDER_PARAM_SW_STRIDE, &stride},
-                                     {MPV_RENDER_PARAM_SW_POINTER, frame.bits()},
-                                     {MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &wait},
-                                     {}};
-        mpv_render_context_update(e.ctx);
-        mpv_render_context_render(e.ctx, params);
-        ++e.frames;
+        if (dirty) {
+            dirty = false;
+            int wh[] = {sz.width(), sz.height()}, wait = 0;
+            size_t stride = frame.bytesPerLine();
+            char fmt[] = "bgr0";
+            mpv_render_param params[] = {{MPV_RENDER_PARAM_SW_SIZE, wh},
+                                         {MPV_RENDER_PARAM_SW_FORMAT, fmt},
+                                         {MPV_RENDER_PARAM_SW_STRIDE, &stride},
+                                         {MPV_RENDER_PARAM_SW_POINTER, frame.bits()},
+                                         {MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &wait},
+                                         {}};
+            mpv_render_context_update(e.ctx);
+            mpv_render_context_render(e.ctx, params);
+            ++e.frames;
+        }
         QPainter p(this);
         p.drawImage(rect(), frame);
         p.setRenderHint(QPainter::SmoothPixmapTransform);
