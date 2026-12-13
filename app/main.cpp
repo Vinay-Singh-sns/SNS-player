@@ -222,7 +222,21 @@ class Player final : public QWidget {
         welcome->show();
         arrange();
     }
+    void updateTimes(double elapsed) {
+        time->setText(clockText(elapsed));
+        if (length <= 0) {
+            duration->setText("--:-- / --:--");
+            return;
+        }
+        // Subtract displayed seconds so the two readings always add up.
+        const int left = qMax(0, int(length) - int(elapsed));
+        QString remaining = clockText(left);
+        if (remaining.startsWith('0'))
+            remaining.remove(0, 1);
+        duration->setText(clockText(length) + " / -" + remaining);
+    }
     void buildBar() {
+        duration->setAccessibleName("Total duration and time remaining");
         auto col = new QVBoxLayout(bar);
         col->setContentsMargins(17, 9, 17, 11);
         col->setSpacing(3);
@@ -269,7 +283,7 @@ class Player final : public QWidget {
                        button("more", "More options", [this] { more(); }), full})
             right->addWidget(b);
         connect(seek, &QSlider::sliderMoved, this, [this](int v) {
-            time->setText(clockText(v * length / seek->maximum()));
+            updateTimes(v * length / seek->maximum());
             if (!dragSeek.isActive())
                 dragSeek.start(100);
         });
@@ -560,6 +574,7 @@ class Player final : public QWidget {
         external = sub;
         loaded = finished = paused = false;
         position = length = 0;
+        updateTimes(0);
         ab = -1;
         home->hide();
         showBar();
@@ -634,6 +649,7 @@ class Player final : public QWidget {
     }
     void end() {
         finished = true;
+        updateTimes(length);
         paused = true;
         checkpoint();
         showBar();
@@ -686,8 +702,7 @@ class Player final : public QWidget {
         if (!bar->isVisible())
             return;
         if (!seek->isSliderDown()) {
-            time->setText(clockText(position));
-            duration->setText(clockText(length));
+            updateTimes(finished ? length : position);
             seek->setValue(length > 0 ? int(position / length * seek->maximum()) : 0);
         }
         QString symbol = paused ? "play" : "pause";
@@ -711,6 +726,8 @@ class Player final : public QWidget {
             return;
         finished = false;
         position = qBound(0., t, length > 0 ? length : qMax(0., t));
+        if (!seek->isSliderDown())
+            updateTimes(position);
         e.command({"seek", QString::number(position, 'f', 4),
                    exact ? "absolute+exact" : "absolute+keyframes"});
     }
