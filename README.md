@@ -1,4 +1,4 @@
-# SNS Player 1.3.0
+# SNS Player 1.3.7
 
 A local video player for Ubuntu 24.04 LTS. Play individual files, folders and saved playlists. Playback works offline and requires no account.
 
@@ -10,7 +10,7 @@ For a first installation or an offline upgrade, close SNS Player. Open a termina
 
 ```bash
 sudo apt update
-sudo apt install ./sns-player_1.3.0_all.deb
+sudo apt install ./sns-player_1.3.7_all.deb
 ```
 
 Launch **SNS Player** from the application menu or run `sns-player` as your regular user. APT installs the required Qt and GStreamer packages. If a dependency has no installation candidate, enable **Universe** in **Software & Updates**, then repeat the commands. Review any proposed package removals before continuing.
@@ -41,9 +41,9 @@ The settings button uses a sliders icon. Press **Backspace** to return to normal
 
 ## Playlists and subtitles
 
-Opening one file starts that video immediately and lists other videos in the same directory. **Open folder** also scans subfolders. Multiple selected files and imported M3U or M3U8 playlists keep their order. Remote playlist entries are skipped.
+Opening a video maximizes the player. The playlist stays closed while the player queues nearby videos from the same directory. **Open folder** also scans subfolders. Multiple selected files and imported M3U or M3U8 playlists keep their order. Remote playlist entries are skipped.
 
-Press **P** for the playlist. Click an item to play it, drag to reorder, or type a search and press **Enter** to play the first match. Removing an item leaves its file on disk. The save icon exports local file paths to an M3U8 playlist. Share the videos separately if you move the playlist to another computer.
+Click the playlist icon next to **⋯** on the grey glass control bar or press **P** to toggle the playlist. Click an item to play it, drag to reorder, or type a search and press **Enter** to play the first match. Removing an item leaves its file on disk. The save icon exports local file paths to an M3U8 playlist. Share the videos separately if you move the playlist to another computer.
 
 Captions start off for each video. Use **CC** to select an embedded track or a matching subtitle file beside the video, such as `movie.srt` beside `movie.mp4`. Drop an external subtitle file onto a playing video to enable it immediately. The player reads SRT, WebVTT, ASS and SSA text. Advanced external ASS styling and animations are omitted. Captions already burned into the video remain visible.
 

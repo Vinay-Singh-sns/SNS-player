@@ -1,7 +1,16 @@
 from art import DARK, MUTED, WHITE, icon, scenery
 from media import stamp
 from PyQt5.QtCore import QRectF, QSize, Qt, QTimer
-from PyQt5.QtGui import QColor, QFont, QPainter, QPen, QPixmap
+from PyQt5.QtGui import (
+    QColor,
+    QFont,
+    QImage,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+)
 from PyQt5.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -16,10 +25,17 @@ from PyQt5.QtWidgets import (
 STYLE = """
 QWidget {color:#eef6ff; font-size:14px;}
 QMainWindow,QDialog,QWidget#shell,QMessageBox {background:#050c19;}
-QWidget#bar,QWidget#bottom {background:#091423;}
+QWidget#bar {background:#091423;}
 QWidget#side {background:#0b1728; border-left:1px solid #213247;}
 QWidget#bar {border-bottom:1px solid #1b2b40;}
-QWidget#bottom {border-top:1px solid #213247;}
+QWidget#bottom QLabel#dim {color:#f1f1f2;}
+QWidget#bottom QPushButton:hover,QWidget#bottom QPushButton:checked {background:rgba(255,255,255,48);}
+QWidget#bottom QPushButton#chip {background:rgba(255,255,255,22);border:1px solid rgba(255,255,255,49);}
+QWidget#bottom QPushButton#chip:hover {background:rgba(255,255,255,49);}
+QWidget#bottom QPushButton#go {background:#f6f6f6;}
+QWidget#bottom QPushButton#go:hover {background:#dedede;}
+QWidget#bottom QSlider::groove:horizontal {background:rgba(255,255,255,64);}
+QWidget#bottom QSlider::sub-page:horizontal {background:#f4f4f4;}
 QLabel#word {font-size:18px; font-weight:700;}
 QLabel#hero {font-size:42px; font-weight:700; letter-spacing:-1px;}
 QLabel#hint {font-size:16px; color:#b4c9df;}
@@ -214,6 +230,51 @@ class Home(QWidget):
         p.end()
 
 
+class GlassBar(QWidget):
+    """Render a frosted strip from the visible video, without capturing the desktop."""
+
+    def __init__(self, parent, screen):
+        super().__init__(parent, objectName="bottom")
+        self.video = screen
+
+    def paintEvent(self, event):
+        w, h = self.width(), self.height()
+        bounds = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        shape = QPainterPath()
+        shape.addRoundedRect(bounds, 23, 23)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setClipPath(shape)
+        video = self.video
+        if video.image is not None and video.target is not None:
+            # Sample just the strip at quarter resolution. A second area average
+            # and bilinear enlargement soften details without filtering the video.
+            sample = QImage(max(1, w // 4), max(1, h // 4), QImage.Format_RGB32)
+            sample.fill(Qt.black)
+            q = QPainter(sample)
+            q.setRenderHint(QPainter.SmoothPixmapTransform)
+            q.scale(sample.width() / w, sample.height() / h)
+            q.translate(-self.x(), -self.y())
+            q.setClipRect(video.rect())
+            q.translate(video.width() / 2, video.height() / 2)
+            q.rotate(video.rotation)
+            q.drawImage(video.target, video.image)
+            q.end()
+            soft = sample.scaled(
+                max(1, w // 23), max(1, h // 23), Qt.IgnoreAspectRatio, Qt.SmoothTransformation
+            )
+            p.setRenderHint(QPainter.SmoothPixmapTransform)
+            p.drawImage(self.rect(), soft)
+        tint = QLinearGradient(0, 0, 0, h)
+        tint.setColorAt(0, QColor(48, 49, 52, 193))
+        tint.setColorAt(1, QColor(23, 24, 26, 213))
+        p.fillRect(self.rect(), tint)
+        p.setClipping(False)
+        p.setPen(QPen(QColor(255, 255, 255, 55), 1))
+        p.drawPath(shape)
+        p.end()
+
+
 class Screen(QWidget):
     def __init__(self, window):
         super().__init__()
@@ -221,6 +282,7 @@ class Screen(QWidget):
         self.setMouseTracking(True)
         self.setAttribute(Qt.WA_OpaquePaintEvent)
         self.image = None
+        self.target = None
         self.caption = ""
         self.caption_scale = 1.0
         self.rotation = 0
@@ -263,6 +325,7 @@ class Screen(QWidget):
                 p.resetTransform()
                 p.fillRect(self.rect(), Qt.black)
                 p.restore()
+            self.target = target
             p.drawImage(target, self.image)
             p.restore()
         else:
@@ -277,8 +340,8 @@ class Screen(QWidget):
             p.setFont(font)
             flags = Qt.AlignHCenter | Qt.AlignBottom | Qt.TextWordWrap
             margin = round(0.064 * h)
-            if self.window.isFullScreen() and self.window.bottom.isVisible():
-                margin = max(margin, self.window.bottom.height() + 15)
+            if self.window.bottom.isVisible():
+                margin = max(margin, h - self.window.bottom.y() + 14)
             b = self.rect().adjusted(round(0.045 * w), 0, -round(0.045 * w), -margin)
             r = p.boundingRect(b, flags, self.caption)
             p.fillRect(r.adjusted(-9, -3, 9, 4), QColor(0, 0, 0, 166))
