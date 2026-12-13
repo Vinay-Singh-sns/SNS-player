@@ -1,14 +1,14 @@
 Package: sns-player
-Version: 1.3.7
+Version: 2.0.0
 Section: video
 Priority: optional
-Architecture: all
+Architecture: amd64
 Maintainer: SNS Player local build <sns-player@localhost>
 Conflicts: luma-player (= 1.0.0)
 Replaces: luma-player (= 1.0.0)
-Depends: pkexec, apt, python3 (>= 3.10), python3-pyqt5, python3-pyqt5.qtsvg, libgstreamer1.0-0 (>= 1.20), libgstreamer-plugins-base1.0-0 (>= 1.20), gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-plugins-ugly, gstreamer1.0-libav, gstreamer1.0-x
+Depends: pkexec, apt, libmpv2 (>= 0.35), libqt5widgets5t64 | libqt5widgets5, libqt5network5t64 | libqt5network5, libqt5concurrent5t64 | libqt5concurrent5, libqt5svg5, libgl1, libstdc++6
 Recommends: qtwayland5, fonts-noto-core
-Description: Local video player with playlists, subtitles and resume
- SNS Player opens video files and folders through a Qt desktop interface.
- It uses GStreamer for playback. Features include variable speed, A-B
- looping, track selection, subtitle timing, screenshots and a mini player.
+Description: Local video player with frosted controls and subtitles
+ SNS Player opens videos, folders and playlists in a native C++ interface.
+ Features include automatic decoder selection, variable speed, track
+ selection, resume, A-B looping, screenshots and a mini player.
