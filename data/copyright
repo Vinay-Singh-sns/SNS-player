@@ -1,0 +1,19 @@
+SNS Player 1.1.0
+Copyright 2026 SNS Player contributors
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This program is free software. You can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the
+Free Software Foundation, either version 3 of the License, or (at your
+option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY, including the implied warranty of MERCHANTABILITY
+or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License
+for more details.
+
+The application is distributed as Python source and original artwork.
+The GPL version 3 license text is in /usr/share/common-licenses/GPL-3
+on Debian and Ubuntu. A copy is also in the release archive.
+Qt, PyQt5, Python, GStreamer, and the codec plugins are separate system
+packages distributed under their respective licenses.

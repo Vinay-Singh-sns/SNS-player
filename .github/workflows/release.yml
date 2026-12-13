@@ -1,0 +1,49 @@
+name: SNS Player release
+on:
+  push:
+    paths:
+      - 'app/**'
+      - 'data/**'
+      - 'build.sh'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sns-player-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  ubuntu:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      SNS_VERSION: 1.1.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build Ubuntu installer
+        run: |
+          sh build.sh
+          cd dist
+          sha256sum -c SHA256SUMS
+      - name: Install and test packaged player
+        env:
+          SNS_APP: /usr/share/sns-player
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg desktop-file-utils "./dist/sns-player_${SNS_VERSION}_all.deb"
+          desktop-file-validate /usr/share/applications/sns-player.desktop
+          test "$(sns-player --version)" = "SNS Player $SNS_VERSION"
+          /usr/bin/python3 tests/test_player.py
+          /usr/bin/python3 tests/test_update.py
+      - name: Publish only after tests pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$SNS_VERSION" "dist/sns-player_${SNS_VERSION}_all.deb" dist/SHA256SUMS \
+            --target "$GITHUB_SHA" --latest --title "SNS Player $SNS_VERSION" \
+            --notes "Ubuntu 24.04 installer. Existing SNS Player users can click Update in the app."

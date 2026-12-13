@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+*.deb
+*.zip
+dist/
+.ruff_cache/

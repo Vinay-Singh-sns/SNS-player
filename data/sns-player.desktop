@@ -1,0 +1,14 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=SNS Player
+GenericName=Video Player
+Comment=Play local videos, folders and playlists with subtitles
+Exec=sns-player %F
+TryExec=sns-player
+Icon=sns-player
+Terminal=false
+StartupNotify=true
+Categories=AudioVideo;Video;Player;
+Keywords=Movies;Media;Videos;Subtitles;Playlist;MP4;MKV;
+MimeType=video/mp4;video/webm;video/x-matroska;video/x-msvideo;video/quicktime;video/mpeg;video/mp2t;video/ogg;video/x-theora+ogg;video/x-ms-wmv;video/x-ms-asf;video/x-flv;video/x-m4v;video/3gpp;video/3gpp2;video/dv;video/vnd.avi;application/ogg;audio/x-mpegurl;application/x-mpegurl;application/vnd.apple.mpegurl;
