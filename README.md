@@ -21,6 +21,7 @@ The 1.x updater downloads the compatibility package automatically. It selects th
 
 - Drop a video or folder onto the window, choose **Open video** on the home screen or press **Ctrl+O**. To launch from Files, right-click a video and select **Open With → SNS Player**.
 - During playback the filename appears once in a black title bar. The **⋯** menu sits next to the fullscreen button. It contains **Open video**, **Open folder**, **Recent videos**, **Show playlist** and **Update SNS Player**. Right-click the picture to open the same menu.
+- Hold the left mouse button anywhere on the playing picture for 450 ms to watch at **2×**. Release to return to **1×**, even if you previously selected another speed.
 - Click once to play or pause. Double-click the video or press **F** or **F11** to toggle fullscreen. The black title bar disappears immediately. During playback, the controls, messages and pointer disappear after one second of inactivity, even if the pointer rests on a button. Move the mouse to bring the controls back. The video stays the same size as the controls appear and disappear.
 - Outside fullscreen, pausing keeps controls visible. In fullscreen they also disappear after one second when paused. Open menus, dialogs and slider drags remain usable. Press **Esc** to dismiss the playlist or leave fullscreen. Scroll over the picture to change volume. Click or drag the timeline to seek.
 

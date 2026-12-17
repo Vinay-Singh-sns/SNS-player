@@ -17,6 +17,8 @@ class Player final : public QWidget {
     QFrame *titleBar = new QFrame(this);
     QLabel *caption = label("");
     QPushButton *maximizeButton = nullptr;
+    bool boosting = false;
+    QElapsedTimer pressAge;
     QPoint firstPress, lastPointer;
     static constexpr int titleHeight = 34;
     int headerHeight() const { return isFullScreen() ? 0 : titleHeight; }
@@ -88,7 +90,7 @@ class Player final : public QWidget {
          restoreMax = false, muted = false;
     double position = 0, length = 0, rate = 1, ab = -1;
     int repeat = 0, sequence = 0, angle = 0;
-    QTimer idle, click, fade, tick, save, dragSeek;
+    QTimer idle, click, hold, fade, tick, save, dragSeek;
     QPointer<Updater> updater;
     QVBoxLayout *body = nullptr;
     int panelWidth = 298;
@@ -131,6 +133,15 @@ class Player final : public QWidget {
         idle.setTimerType(Qt::PreciseTimer);
         click.setTimerType(Qt::PreciseTimer);
         click.setSingleShot(true);
+        hold.setSingleShot(true);
+        hold.setTimerType(Qt::PreciseTimer);
+        connect(&hold, &QTimer::timeout, this, [this] {
+            if (!loaded || finished || e.flag("pause"))
+                return;
+            boosting = true;
+            setRate(2);
+            notify("2×");
+        });
         fade.setSingleShot(true);
         dragSeek.setSingleShot(true);
         connect(&idle, &QTimer::timeout, this, [this] {
@@ -568,7 +579,7 @@ class Player final : public QWidget {
             notify("File unavailable");
             return;
         }
-        click.stop();
+        cancelGesture();
         checkpoint();
         file = path;
         external = sub;
@@ -592,7 +603,7 @@ class Player final : public QWidget {
             dismiss();
         ++sequence;
         checkpoint();
-        click.stop();
+        cancelGesture();
         if (mini)
             miniMode();
         if (isFullScreen())
@@ -648,6 +659,7 @@ class Player final : public QWidget {
         load(queue[(i + dir + queue.size()) % queue.size()], "", !automatic);
     }
     void end() {
+        cancelGesture();
         finished = true;
         updateTimes(length);
         paused = true;
@@ -692,6 +704,8 @@ class Player final : public QWidget {
         length = e.num("duration");
         bool state = e.flag("pause");
         if (state != paused) {
+            if (state && boosting)
+                cancelGesture();
             paused = state;
             showBar();
         }
@@ -746,7 +760,21 @@ class Player final : public QWidget {
         setVolume();
         showBar();
     }
+    void cancelGesture() {
+        click.stop();
+        hold.stop();
+        if (boosting) {
+            boosting = false;
+            setRate(1);
+            if (note->text() == "2×") {
+                toast->hide();
+                video->update();
+            }
+        }
+    }
     void setRate(double v) {
+        if (boosting && v != 2)
+            return;
         rate = qBound(.25, v, 3.);
         e.set("speed", rate);
         speed->setText(QString::number(rate) + "×");
@@ -1162,7 +1190,7 @@ class Player final : public QWidget {
             job->fail("Could not read installer.");
     }
     void fullscreen() {
-        click.stop();
+        cancelGesture();
         if (file.isEmpty() || (updater && updater->installing()))
             return;
         if (sheet)
@@ -1214,6 +1242,9 @@ class Player final : public QWidget {
         auto w = qobject_cast<QWidget *>(obj);
         if (!w || w->window() != this)
             return false;
+        if ((w == this && (ev->type() == QEvent::WindowDeactivate || ev->type() == QEvent::Hide)) ||
+            (w == video && ev->type() == QEvent::UngrabMouse))
+            cancelGesture();
         // Changes in overlay visibility generate synthetic hover events.
         // Only actual pointer movement should wake the hidden controls.
         if (ev->type() == QEvent::MouseMove) {
@@ -1223,6 +1254,17 @@ class Player final : public QWidget {
                 showBar();
             }
         } else if (ev->type() == QEvent::MouseButtonRelease) {
+            if (static_cast<QMouseEvent *>(ev)->button() == Qt::LeftButton) {
+                if (boosting) {
+                    cancelGesture();
+                } else if (hold.isActive()) {
+                    hold.stop();
+                    // Only a short release may toggle pause. Count the double-click
+                    // interval from the original press, including time already held.
+                    int delay = QApplication::doubleClickInterval() + 20 - int(pressAge.elapsed());
+                    click.start(qMax(0, delay));
+                }
+            }
             showBar();
         }
         if (ev->type() == QEvent::MouseButtonPress && !isFullScreen() && !isMaximized() &&
@@ -1274,10 +1316,12 @@ class Player final : public QWidget {
                         fullscreen();
                     else {
                         firstPress = m->globalPos();
-                        click.start(QApplication::doubleClickInterval() + 20);
+                        click.stop();
+                        pressAge.restart();
+                        hold.start(450);
                     }
                 } else if (m->button() == Qt::RightButton) {
-                    click.stop();
+                    cancelGesture();
                     more(point);
                 }
                 return true;

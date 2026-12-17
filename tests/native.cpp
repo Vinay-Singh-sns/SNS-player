@@ -98,12 +98,26 @@ int main(int argc, char **argv) {
     CHECK(w.windowFlags().testFlag(Qt::FramelessWindowHint));
     CHECK(w.titleBar->isVisible() && w.video->y() == w.titleBar->height());
     CHECK(w.titleBar->grab().toImage().pixelColor(50, 4) == QColor(Qt::black));
+    auto holdAt = [&](QPoint point) {
+        mouse(QEvent::MouseButtonPress, point);
+        wait(200);
+        if (w.boosting || w.e.flag("pause"))
+            return false;
+        if (!until([&] { return w.boosting && w.e.num("speed") == 2; }, 1500))
+            return false;
+        mouse(QEvent::MouseButtonRelease, point + QPoint(5, 5));
+        wait(500);
+        return !w.boosting && !w.e.flag("pause") && w.e.num("speed") == 1;
+    };
+    w.setRate(1.5);
+    CHECK(holdAt(QPoint(90, 105)));
     doubleClick(true);
     CHECK(w.isFullScreen() && !w.titleBar->isVisible());
     CHECK(until([&] { return !w.bar->isVisible(); }, 1800));
     CHECK(!w.e.flag("pause") && w.video->geometry() == w.rect());
     CHECK(w.e.regions().isEmpty() && w.cursor().shape() == Qt::BlankCursor);
     grab("fullscreen");
+    CHECK(holdAt(w.video->geometry().center()));
     mouse(QEvent::MouseMove, QPoint(76, 80));
     mouse(QEvent::MouseMove, QPoint(79, 81));
     CHECK(w.bar->isVisible() && w.cursor().shape() != Qt::BlankCursor);
